@@ -55,7 +55,7 @@ pub enum Commands {
         /// Service name or ID
         service: Option<String>,
 
-        /// Follow build logs after triggering (dashboard only for now)
+        /// Follow the build logs and wait until the deployment finishes; exit non-zero unless it goes live
         #[arg(long, short)]
         watch: bool,
     },
@@ -69,9 +69,13 @@ pub enum Commands {
         /// Service name or ID
         service: Option<String>,
 
-        /// Number of recent log lines to show
+        /// Number of recent log lines to show (at most 2000 with --follow)
         #[arg(long, short, default_value = "100", value_parser = clap::value_parser!(u32).range(1..=10000))]
         tail: u32,
+
+        /// Keep printing new log lines until interrupted
+        #[arg(long, short)]
+        follow: bool,
     },
 
     /// Open an interactive shell in a service container (dashboard only for now)

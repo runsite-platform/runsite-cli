@@ -6,6 +6,7 @@ mod lookup;
 mod projects;
 mod services;
 mod status;
+mod streams;
 #[cfg(test)]
 pub mod test_support;
 mod types;

@@ -18,6 +18,7 @@ use cli::{
     ProjectCommands, ServiceCommands,
 };
 use output::emit;
+use std::io;
 
 /// Rust masks SIGPIPE at startup, so writing to a closed pipe raises an IO
 /// error that `println!` turns into a panic. Restoring the default handler
@@ -46,6 +47,14 @@ async fn main() {
     if let Err(err) = result {
         eprintln!("{}: {}", "error".red(), err);
         std::process::exit(1);
+    }
+}
+
+/// Where streamed logs go: stdout, unless stdout carries a JSON report.
+fn log_writer(format: OutputFormat) -> Box<dyn io::Write> {
+    match format {
+        OutputFormat::Text => Box::new(io::stdout()),
+        OutputFormat::Json => Box::new(io::stderr()),
     }
 }
 
@@ -136,10 +145,28 @@ async fn run(cli: Cli) -> Result<()> {
             )?,
         },
 
-        Commands::Deploy { service, watch } => emit(
+        Commands::Deploy {
+            service,
+            watch: false,
+        } => emit(
             format,
-            &commands::deploy::trigger(&client, service.as_deref(), watch).await?,
+            &commands::deploy::trigger(&client, service.as_deref()).await?,
         )?,
+
+        Commands::Deploy {
+            service,
+            watch: true,
+        } => {
+            let finished = commands::deploy::trigger_and_watch(
+                &client,
+                service.as_deref(),
+                &mut *log_writer(format),
+                &commands::deploy::WatchTiming::default(),
+            )
+            .await?;
+            emit(format, &finished)?;
+            finished.ensure_live()?;
+        }
 
         Commands::Deployments(sub) => match sub {
             DeploymentCommands::List { service, limit } => emit(
@@ -155,10 +182,26 @@ async fn run(cli: Cli) -> Result<()> {
             )?,
         },
 
-        Commands::Logs { service, tail } => emit(
+        Commands::Logs {
+            service,
+            tail,
+            follow: false,
+        } => emit(
             format,
             &commands::logs::tail(&client, service.as_deref(), tail).await?,
         )?,
+
+        Commands::Logs {
+            service,
+            tail,
+            follow: true,
+        } => {
+            if matches!(format, OutputFormat::Json) {
+                anyhow::bail!("`runsite logs --follow` prints plain lines; drop `--output json`");
+            }
+            commands::logs::follow(&client, service.as_deref(), tail, &mut io::stdout().lock())
+                .await?;
+        }
 
         Commands::Shell { service } => commands::shell::interactive(service.as_deref())?,
 
