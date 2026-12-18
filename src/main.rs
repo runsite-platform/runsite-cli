@@ -50,6 +50,18 @@ async fn main() {
     }
 }
 
+/// The folder's `runsite link`, if any. A broken link file is reported, not
+/// fatal, so commands that name their service still work.
+fn linked_service(folder: &std::path::Path) -> Option<config::link::FoundLink> {
+    match config::link::find_link(folder) {
+        Ok(found) => found,
+        Err(error) => {
+            eprintln!("{}: {error}; ignoring it", "warning".yellow());
+            None
+        }
+    }
+}
+
 /// Where streamed logs go: stdout, unless stdout carries a JSON report.
 fn log_writer(format: OutputFormat) -> Box<dyn io::Write> {
     match format {
@@ -85,7 +97,10 @@ async fn run(cli: Cli) -> Result<()> {
 
     let config_file = config::ConfigFile::locate()?;
     let profile = config_file.load_profile(cli.profile.as_deref())?;
-    let client = api::ApiClient::new(profile.clone());
+    let working_folder = std::env::current_dir()?;
+    let link = linked_service(&working_folder);
+    let client = api::ApiClient::new(profile.clone())
+        .with_linked_service(link.as_ref().map(|found| found.link.service_id));
     let format = cli.output;
 
     let Some(command) = cli.command else {
@@ -182,6 +197,19 @@ async fn run(cli: Cli) -> Result<()> {
             )?,
         },
 
+        Commands::Link { service } => emit(
+            format,
+            &commands::link::link(&client, service.as_deref(), &working_folder).await?,
+        )?,
+
+        Commands::Unlink => emit(format, &commands::link::unlink(&working_folder)?)?,
+
+        Commands::Status { all } => {
+            let overview = commands::status::overview(&client, all).await?;
+            emit(format, &overview)?;
+            overview.ensure_healthy()?;
+        }
+
         Commands::Logs {
             service,
             tail,
@@ -212,9 +240,14 @@ async fn run(cli: Cli) -> Result<()> {
                 format,
                 &commands::env::list(&client, service.as_deref()).await?,
             )?,
-            EnvCommands::Set { service, vars } => emit(
+            EnvCommands::Set {
+                service,
+                vars,
+                from_file,
+            } => emit(
                 format,
-                &commands::env::set(&client, service.as_deref(), &vars).await?,
+                &commands::env::set(&client, service.as_deref(), &vars, from_file.as_deref())
+                    .await?,
             )?,
             EnvCommands::Delete { service, keys } => emit(
                 format,
@@ -275,9 +308,10 @@ async fn run(cli: Cli) -> Result<()> {
         )?,
 
         Commands::Context(sub) => match sub {
-            ContextCommands::Show => {
-                emit(format, &commands::context::show(&client, &profile).await?)?
-            }
+            ContextCommands::Show => emit(
+                format,
+                &commands::context::show(&client, &profile, link.as_ref()).await?,
+            )?,
             ContextCommands::SetUrl { url } => {
                 emit(format, &commands::context::set_url(&profile, &url)?)?
             }

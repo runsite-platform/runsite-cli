@@ -64,6 +64,22 @@ pub enum Commands {
     #[command(subcommand, visible_alias = "deployment")]
     Deployments(DeploymentCommands),
 
+    /// Link this folder to a service, so commands run here act on it when none is named
+    Link {
+        /// Service name or ID
+        service: Option<String>,
+    },
+
+    /// Remove the folder's link to a service
+    Unlink,
+
+    /// Show every service and database in the current project; exit non-zero if any failed
+    Status {
+        /// Include services and databases from every project
+        #[arg(long)]
+        all: bool,
+    },
+
     /// Show recent logs from a service
     Logs {
         /// Service name or ID
@@ -289,14 +305,18 @@ pub enum EnvCommands {
         service: Option<String>,
     },
 
-    /// Set one or more environment variables (KEY=VALUE ...)
+    /// Set one or more environment variables (KEY=VALUE ...), or every one in a .env file
     Set {
         /// Service name or ID
         service: Option<String>,
 
-        /// Variables in KEY=VALUE format
-        #[arg(required = true)]
+        /// Variables in KEY=VALUE format; they win over the same keys in --from-file
+        #[arg(required_unless_present = "from_file")]
         vars: Vec<String>,
+
+        /// Read variables from a .env file (KEY=VALUE lines, # comments)
+        #[arg(long, value_name = "PATH")]
+        from_file: Option<std::path::PathBuf>,
     },
 
     /// Delete one or more environment variables

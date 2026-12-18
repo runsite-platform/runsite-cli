@@ -4,10 +4,12 @@ pub mod database;
 pub mod deploy;
 pub mod deployments;
 pub mod env;
+pub mod link;
 pub mod logs;
 pub mod project;
 pub mod service;
 pub mod shell;
+pub mod status;
 
 use anyhow::{anyhow, Result};
 

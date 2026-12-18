@@ -97,10 +97,13 @@ impl ApiClient {
     }
 
     /// A service ID, or a name looked up in the selected project. With no
-    /// argument, the project's only service.
+    /// argument, the linked service, else the project's only service.
     pub async fn resolve_service_id(&self, name_or_id: Option<&str>) -> Result<Uuid> {
         if let Some(id) = name_or_id.and_then(|text| Uuid::parse_str(text).ok()) {
             return Ok(id);
+        }
+        if let (None, Some(linked)) = (name_or_id, self.linked_service_id) {
+            return Ok(linked);
         }
         let services: Vec<Service> = self.services(ProjectScope::Everything).await?;
         Ok(self.find(services, name_or_id).await?.id)
@@ -293,6 +296,31 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(id, uuid(SERVICE_ID));
+    }
+
+    #[tokio::test]
+    async fn no_argument_in_a_linked_folder_is_the_linked_service() {
+        let server = MockServer::start().await;
+        let client = client_for(&server).with_linked_service(Some(uuid(SERVICE_ID)));
+
+        assert_eq!(
+            client.resolve_service_id(None).await.unwrap(),
+            uuid(SERVICE_ID)
+        );
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_name_wins_over_the_linked_service() {
+        let server = MockServer::start().await;
+        let other = "3f2a1b4c-0000-4000-8000-000000000002";
+        serve_services(&server, vec![service_json(other, "worker", None)]).await;
+        let client = client_for(&server).with_linked_service(Some(uuid(SERVICE_ID)));
+
+        assert_eq!(
+            client.resolve_service_id(Some("worker")).await.unwrap(),
+            uuid(other)
+        );
     }
 
     #[tokio::test]

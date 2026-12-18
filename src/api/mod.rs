@@ -36,6 +36,8 @@ pub struct ApiClient {
     http: Client,
     base_url: String,
     profile: ActiveProfile,
+    /// The service `runsite link` tied the working folder to, if any.
+    linked_service_id: Option<Uuid>,
 }
 
 impl ApiClient {
@@ -55,7 +57,14 @@ impl ApiClient {
             http,
             base_url: profile.api_url().trim_end_matches('/').to_string(),
             profile,
+            linked_service_id: None,
         }
+    }
+
+    /// Commands that name no service act on `service_id`.
+    pub fn with_linked_service(mut self, service_id: Option<Uuid>) -> Self {
+        self.linked_service_id = service_id;
+        self
     }
 
     /// Project selected with `runsite project use`, if any.
