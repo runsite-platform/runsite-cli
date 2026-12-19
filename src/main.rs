@@ -45,6 +45,9 @@ async fn main() {
     let result = run(cli).await;
     notifier.finish().await;
     if let Err(err) = result {
+        if let Some(commands::shell::RemoteExit(code)) = err.downcast_ref() {
+            std::process::exit(*code);
+        }
         eprintln!("{}: {}", "error".red(), err);
         std::process::exit(1);
     }
@@ -231,9 +234,13 @@ async fn run(cli: Cli) -> Result<()> {
                 .await?;
         }
 
-        Commands::Shell { service } => commands::shell::interactive(service.as_deref())?,
+        Commands::Shell { service } => {
+            commands::shell::interactive(&client, service.as_deref()).await?
+        }
 
-        Commands::Run { service, command } => commands::shell::run(service.as_deref(), &command)?,
+        Commands::Run { service, command } => {
+            commands::shell::run(&client, service.as_deref(), &command).await?
+        }
 
         Commands::Env(sub) => match sub {
             EnvCommands::List { service } => emit(

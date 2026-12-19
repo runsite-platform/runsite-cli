@@ -94,13 +94,13 @@ pub enum Commands {
         follow: bool,
     },
 
-    /// Open an interactive shell in a service container (dashboard only for now)
+    /// Open an interactive shell in a running instance (needs an admin-scoped API key)
     Shell {
         /// Service name or ID
         service: Option<String>,
     },
 
-    /// Run a one-off command in a service container (dashboard only for now)
+    /// Run one command in a running instance and exit with its code (needs an admin-scoped API key)
     Run {
         /// Service name or ID
         service: Option<String>,

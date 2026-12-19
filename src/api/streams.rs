@@ -16,8 +16,10 @@ use uuid::Uuid;
 /// The most backlog lines the server sends before following a service's logs.
 const MAX_FOLLOW_TAIL: u32 = 2000;
 
+pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
 pub struct LogStream {
-    socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    socket: Socket,
 }
 
 /// One text frame from a log stream.
@@ -37,40 +39,48 @@ impl ApiClient {
         service_id: Uuid,
         deployment_id: Uuid,
     ) -> Result<LogStream> {
-        self.open_log_stream(&format!(
-            "/api/v1/web-services/{service_id}/deployments/{deployment_id}/logs/stream"
-        ))
-        .await
+        let path =
+            format!("/api/v1/web-services/{service_id}/deployments/{deployment_id}/logs/stream");
+        let socket = self.open_socket(&path, &[], "the log stream").await?;
+        Ok(LogStream { socket })
     }
 
     /// Runtime logs of a running service: the last `tail` lines, then new ones as they come.
     pub async fn follow_service_logs(&self, service_id: Uuid, tail: u32) -> Result<LogStream> {
         let tail = tail.clamp(1, MAX_FOLLOW_TAIL);
-        self.open_log_stream(&format!(
-            "/api/v1/web-services/{service_id}/logs/stream?tail={tail}"
-        ))
-        .await
+        let path = format!("/api/v1/web-services/{service_id}/logs/stream");
+        let socket = self
+            .open_socket(&path, &[("tail", tail.to_string())], "the log stream")
+            .await?;
+        Ok(LogStream { socket })
     }
 
-    async fn open_log_stream(&self, path: &str) -> Result<LogStream> {
+    /// A WebSocket to `path` on the API, carrying the profile's API key.
+    /// `what` names it in errors, such as "the log stream".
+    pub(super) async fn open_socket(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        what: &str,
+    ) -> Result<Socket> {
         let token = self.auth_token().ok_or_else(ApiError::not_logged_in)?;
-        let mut request = websocket_url(&self.base_url, path)?
+        let mut request = websocket_url(&self.base_url, path, query)?
             .into_client_request()
-            .context("invalid log stream URL")?;
+            .with_context(|| format!("invalid URL for {what}"))?;
         let headers = request.headers_mut();
         headers.insert(AUTHORIZATION, format!("Bearer {token}").parse()?);
         headers.insert(USER_AGENT, crate::USER_AGENT.parse()?);
 
         let connected = tokio::time::timeout(CONNECT_TIMEOUT, connect_async(request))
             .await
-            .map_err(|_| anyhow!("timed out connecting to the log stream"))?;
+            .map_err(|_| anyhow!("timed out connecting to {what}"))?;
         match connected {
-            Ok((socket, _)) => Ok(LogStream { socket }),
+            Ok((socket, _)) => Ok(socket),
             Err(SocketError::Http(response)) => Err(anyhow!(
-                "the server refused the log stream (HTTP {}); it may not support live logs yet",
+                "the server refused {what} (HTTP {}); it may not support it yet",
                 response.status().as_u16()
             )),
-            Err(error) => Err(anyhow!("could not open the log stream: {error}")),
+            Err(error) => Err(anyhow!("could not open {what}: {error}")),
         }
     }
 }
@@ -96,15 +106,22 @@ impl LogStream {
     }
 }
 
-fn websocket_url(base_url: &str, path: &str) -> Result<String> {
-    let rest = if let Some(rest) = base_url.strip_prefix("https://") {
-        format!("wss://{rest}")
-    } else if let Some(rest) = base_url.strip_prefix("http://") {
-        format!("ws://{rest}")
-    } else {
-        return Err(anyhow!("API URL must start with http:// or https://"));
+fn websocket_url(base_url: &str, path: &str, query: &[(&str, String)]) -> Result<String> {
+    let mut url = url::Url::parse(&format!("{base_url}{path}")).context("invalid API URL")?;
+    let scheme = match url.scheme() {
+        "https" => "wss",
+        "http" => "ws",
+        _ => return Err(anyhow!("API URL must start with http:// or https://")),
     };
-    Ok(format!("{rest}{path}"))
+    url.set_scheme(scheme)
+        .map_err(|_| anyhow!("cannot use {base_url} for a WebSocket"))?;
+    if !query.is_empty() {
+        let mut pairs = url.query_pairs_mut();
+        for (name, value) in query {
+            pairs.append_pair(name, value);
+        }
+    }
+    Ok(url.to_string())
 }
 
 fn classify_frame(text: &str) -> Frame {
@@ -127,13 +144,21 @@ fn classify_frame(text: &str) -> Frame {
     Frame::Line(line.to_string())
 }
 
-fn refusal_message(error: &Value) -> String {
+/// Why the server refused a socket, from the `error` it sent before closing it.
+pub(super) fn refusal_message(error: &Value) -> String {
     match error {
         Value::String(message) => message.clone(),
         Value::Object(detail)
             if detail.get("code").and_then(Value::as_str) == Some("insufficient_scope") =>
         {
-            "this API key cannot read logs: it needs the `read` scope or higher".to_string()
+            let required = detail
+                .get("required")
+                .and_then(Value::as_str)
+                .unwrap_or("a higher");
+            format!(
+                "this API key's scope is too low: this needs `{required}`. \
+                 Create a key with that scope in the dashboard and run `runsite login --token <key>`"
+            )
         }
         other => other.to_string(),
     }
@@ -146,14 +171,26 @@ mod tests {
     #[test]
     fn the_api_url_scheme_becomes_a_websocket_scheme() {
         assert_eq!(
-            websocket_url("https://api.runsite.app", "/api/v1/x").unwrap(),
+            websocket_url("https://api.runsite.app", "/api/v1/x", &[]).unwrap(),
             "wss://api.runsite.app/api/v1/x"
         );
         assert_eq!(
-            websocket_url("http://localhost:8000", "/api/v1/x").unwrap(),
+            websocket_url("http://localhost:8000", "/api/v1/x", &[]).unwrap(),
             "ws://localhost:8000/api/v1/x"
         );
-        assert!(websocket_url("ftp://example.com", "/").is_err());
+        assert!(websocket_url("ftp://example.com", "/", &[]).is_err());
+    }
+
+    #[test]
+    fn query_values_are_encoded() {
+        let query = [
+            ("command", "echo".to_string()),
+            ("command", "a b&c=d".to_string()),
+        ];
+        assert_eq!(
+            websocket_url("https://api.runsite.app", "/api/v1/shell", &query).unwrap(),
+            "wss://api.runsite.app/api/v1/shell?command=echo&command=a+b%26c%3Dd"
+        );
     }
 
     #[test]
@@ -185,7 +222,9 @@ mod tests {
                 r#"{"error": {"code": "insufficient_scope", "required": "read", "actual": "none"}}"#
             ),
             Frame::Refused(
-                "this API key cannot read logs: it needs the `read` scope or higher".to_string()
+                "this API key's scope is too low: this needs `read`. Create a key with that scope \
+                 in the dashboard and run `runsite login --token <key>`"
+                    .to_string()
             )
         );
     }

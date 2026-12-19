@@ -5,6 +5,7 @@ mod login;
 mod lookup;
 mod projects;
 mod services;
+mod shell;
 mod status;
 mod streams;
 #[cfg(test)]
@@ -15,6 +16,7 @@ pub use databases::{DatabaseCommand, DatabaseEngine};
 pub use login::Credentials;
 pub use lookup::ProjectScope;
 pub use services::ServiceCommand;
+pub use shell::ShellEvent;
 pub use status::{Condition, DatabaseStatus, DeploymentStatus, ServiceStatus, Status};
 pub use types::*;
 
