@@ -55,7 +55,7 @@ pub enum Commands {
         /// Service name or ID
         service: Option<String>,
 
-        /// Follow build logs after triggering (dashboard only for now)
+        /// Follow the build logs and wait until the deployment finishes; exit non-zero unless it goes live
         #[arg(long, short)]
         watch: bool,
     },
@@ -64,23 +64,43 @@ pub enum Commands {
     #[command(subcommand, visible_alias = "deployment")]
     Deployments(DeploymentCommands),
 
+    /// Link this folder to a service, so commands run here act on it when none is named
+    Link {
+        /// Service name or ID
+        service: Option<String>,
+    },
+
+    /// Remove the folder's link to a service
+    Unlink,
+
+    /// Show every service and database in the current project; exit non-zero if any failed
+    Status {
+        /// Include services and databases from every project
+        #[arg(long)]
+        all: bool,
+    },
+
     /// Show recent logs from a service
     Logs {
         /// Service name or ID
         service: Option<String>,
 
-        /// Number of recent log lines to show
+        /// Number of recent log lines to show (at most 2000 with --follow)
         #[arg(long, short, default_value = "100", value_parser = clap::value_parser!(u32).range(1..=10000))]
         tail: u32,
+
+        /// Keep printing new log lines until interrupted
+        #[arg(long, short)]
+        follow: bool,
     },
 
-    /// Open an interactive shell in a service container (dashboard only for now)
+    /// Open an interactive shell in a running instance (needs an admin-scoped API key)
     Shell {
         /// Service name or ID
         service: Option<String>,
     },
 
-    /// Run a one-off command in a service container (dashboard only for now)
+    /// Run one command in a running instance and exit with its code (needs an admin-scoped API key)
     Run {
         /// Service name or ID
         service: Option<String>,
@@ -285,14 +305,18 @@ pub enum EnvCommands {
         service: Option<String>,
     },
 
-    /// Set one or more environment variables (KEY=VALUE ...)
+    /// Set one or more environment variables (KEY=VALUE ...), or every one in a .env file
     Set {
         /// Service name or ID
         service: Option<String>,
 
-        /// Variables in KEY=VALUE format
-        #[arg(required = true)]
+        /// Variables in KEY=VALUE format; they win over the same keys in --from-file
+        #[arg(required_unless_present = "from_file")]
         vars: Vec<String>,
+
+        /// Read variables from a .env file (KEY=VALUE lines, # comments)
+        #[arg(long, value_name = "PATH")]
+        from_file: Option<std::path::PathBuf>,
     },
 
     /// Delete one or more environment variables

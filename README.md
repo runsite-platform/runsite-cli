@@ -104,12 +104,15 @@ projects, services and databases, with metrics, deployments and logs for each on
 |---|---|
 | **Auth** | `login [--token]` · `logout` · `whoami` |
 | **Services** | `service list [--all]` · `service create` · `service status` · `service start\|stop\|restart` |
-| **Deploys** | `deploy [service]` — trigger a deployment |
+| **Deploys** | `deploy [service] [--watch]` — trigger a deployment; `--watch` streams the build logs and exits non-zero unless it goes live |
 | **Deployments** | `deployments list [service] [--limit 10]` · `deployments rollback <id> [service]` |
-| **Logs** | `logs [service] [--tail 100]` — recent container logs |
-| **Env vars** | `env list` · `env set KEY=VALUE ...` · `env delete KEY` |
+| **Logs** | `logs [service] [--tail 100] [--follow]` — recent container logs, then new ones with `--follow` |
+| **Status** | `status [--all]` — every service and database; exits non-zero if one failed |
+| **Folder link** | `link [service]` · `unlink` — commands run in a linked folder act on its service |
+| **Env vars** | `env list` · `env set KEY=VALUE ... [--from-file .env]` · `env delete KEY` |
 | **Projects** | `project list` · `project use [name\|id]` · `project unset` |
 | **Context** | `context show` · `context set-url https://api.runsite.app` |
+| **Remote** | `shell [service]` · `run [service] -- <command>` — needs an admin-scoped API key |
 | **Shell** | `completions bash\|zsh\|fish` |
 | **Update** | `upgrade [--check]` |
 
@@ -120,18 +123,22 @@ runsite deploy api --output json
 runsite deployments list api
 runsite deployments rollback 3f2a1b4c api
 runsite env set api DATABASE_URL=postgres://... LOG_LEVEL=debug
-runsite logs api --tail 200
+runsite logs api --tail 200 --follow
+
+runsite link api            # once, in the repository
+runsite deploy --watch      # builds api, prints the build logs, fails if the deploy fails
+runsite env set --from-file .env
+runsite run -- python manage.py migrate
 ```
 
 Every data command accepts `--output json` for scripting. The service argument is
-optional: with a single service (or a single service in the selected project) the
-CLI resolves it automatically.
+optional: in a folder linked with `runsite link` it is the linked service, and
+with a single service (or a single service in the selected project) the CLI
+resolves it automatically.
 
-### Not in this release
-
-`runsite shell`, `runsite run` and `runsite deploy --watch` need a live WebSocket,
-which the public API does not expose to API keys yet. The commands exist and point
-you to the dashboard instead.
+`runsite shell` and `runsite run` open a process in the service's container, so
+they need an API key with the `admin` scope; `runsite login` creates a `write`
+key. Create an admin key in the dashboard and use `runsite login --token <key>`.
 
 ## Configuration
 
@@ -158,10 +165,9 @@ Select a profile with `--profile staging` or `RUNSITE_PROFILE=staging`.
 │   ├── main.rs         # entry point
 │   ├── cli.rs          # clap command definitions
 │   ├── commands/       # one module per command group
-│   ├── api/            # public API client + response types
+│   ├── api/            # public API client, response types, log and shell WebSockets
 │   ├── config/         # profile config file handling
-│   ├── output/         # table / JSON formatting
-│   └── ws/             # WebSocket transports (logs, shell)
+│   └── output/         # table / JSON formatting
 ├── install/            # install.sh and install.ps1
 └── .github/workflows/  # CI and multi-target release builds
 ```

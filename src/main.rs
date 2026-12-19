@@ -18,6 +18,7 @@ use cli::{
     ProjectCommands, ServiceCommands,
 };
 use output::emit;
+use std::io;
 
 /// Rust masks SIGPIPE at startup, so writing to a closed pipe raises an IO
 /// error that `println!` turns into a panic. Restoring the default handler
@@ -44,8 +45,31 @@ async fn main() {
     let result = run(cli).await;
     notifier.finish().await;
     if let Err(err) = result {
+        if let Some(commands::shell::RemoteExit(code)) = err.downcast_ref() {
+            std::process::exit(*code);
+        }
         eprintln!("{}: {}", "error".red(), err);
         std::process::exit(1);
+    }
+}
+
+/// The folder's `runsite link`, if any. A broken link file is reported, not
+/// fatal, so commands that name their service still work.
+fn linked_service(folder: &std::path::Path) -> Option<config::link::FoundLink> {
+    match config::link::find_link(folder) {
+        Ok(found) => found,
+        Err(error) => {
+            eprintln!("{}: {error}; ignoring it", "warning".yellow());
+            None
+        }
+    }
+}
+
+/// Where streamed logs go: stdout, unless stdout carries a JSON report.
+fn log_writer(format: OutputFormat) -> Box<dyn io::Write> {
+    match format {
+        OutputFormat::Text => Box::new(io::stdout()),
+        OutputFormat::Json => Box::new(io::stderr()),
     }
 }
 
@@ -76,7 +100,10 @@ async fn run(cli: Cli) -> Result<()> {
 
     let config_file = config::ConfigFile::locate()?;
     let profile = config_file.load_profile(cli.profile.as_deref())?;
-    let client = api::ApiClient::new(profile.clone());
+    let working_folder = std::env::current_dir()?;
+    let link = linked_service(&working_folder);
+    let client = api::ApiClient::new(profile.clone())
+        .with_linked_service(link.as_ref().map(|found| found.link.service_id));
     let format = cli.output;
 
     let Some(command) = cli.command else {
@@ -136,10 +163,28 @@ async fn run(cli: Cli) -> Result<()> {
             )?,
         },
 
-        Commands::Deploy { service, watch } => emit(
+        Commands::Deploy {
+            service,
+            watch: false,
+        } => emit(
             format,
-            &commands::deploy::trigger(&client, service.as_deref(), watch).await?,
+            &commands::deploy::trigger(&client, service.as_deref()).await?,
         )?,
+
+        Commands::Deploy {
+            service,
+            watch: true,
+        } => {
+            let finished = commands::deploy::trigger_and_watch(
+                &client,
+                service.as_deref(),
+                &mut *log_writer(format),
+                &commands::deploy::WatchTiming::default(),
+            )
+            .await?;
+            emit(format, &finished)?;
+            finished.ensure_live()?;
+        }
 
         Commands::Deployments(sub) => match sub {
             DeploymentCommands::List { service, limit } => emit(
@@ -155,23 +200,61 @@ async fn run(cli: Cli) -> Result<()> {
             )?,
         },
 
-        Commands::Logs { service, tail } => emit(
+        Commands::Link { service } => emit(
+            format,
+            &commands::link::link(&client, service.as_deref(), &working_folder).await?,
+        )?,
+
+        Commands::Unlink => emit(format, &commands::link::unlink(&working_folder)?)?,
+
+        Commands::Status { all } => {
+            let overview = commands::status::overview(&client, all).await?;
+            emit(format, &overview)?;
+            overview.ensure_healthy()?;
+        }
+
+        Commands::Logs {
+            service,
+            tail,
+            follow: false,
+        } => emit(
             format,
             &commands::logs::tail(&client, service.as_deref(), tail).await?,
         )?,
 
-        Commands::Shell { service } => commands::shell::interactive(service.as_deref())?,
+        Commands::Logs {
+            service,
+            tail,
+            follow: true,
+        } => {
+            if matches!(format, OutputFormat::Json) {
+                anyhow::bail!("`runsite logs --follow` prints plain lines; drop `--output json`");
+            }
+            commands::logs::follow(&client, service.as_deref(), tail, &mut io::stdout().lock())
+                .await?;
+        }
 
-        Commands::Run { service, command } => commands::shell::run(service.as_deref(), &command)?,
+        Commands::Shell { service } => {
+            commands::shell::interactive(&client, service.as_deref()).await?
+        }
+
+        Commands::Run { service, command } => {
+            commands::shell::run(&client, service.as_deref(), &command).await?
+        }
 
         Commands::Env(sub) => match sub {
             EnvCommands::List { service } => emit(
                 format,
                 &commands::env::list(&client, service.as_deref()).await?,
             )?,
-            EnvCommands::Set { service, vars } => emit(
+            EnvCommands::Set {
+                service,
+                vars,
+                from_file,
+            } => emit(
                 format,
-                &commands::env::set(&client, service.as_deref(), &vars).await?,
+                &commands::env::set(&client, service.as_deref(), &vars, from_file.as_deref())
+                    .await?,
             )?,
             EnvCommands::Delete { service, keys } => emit(
                 format,
@@ -232,9 +315,10 @@ async fn run(cli: Cli) -> Result<()> {
         )?,
 
         Commands::Context(sub) => match sub {
-            ContextCommands::Show => {
-                emit(format, &commands::context::show(&client, &profile).await?)?
-            }
+            ContextCommands::Show => emit(
+                format,
+                &commands::context::show(&client, &profile, link.as_ref()).await?,
+            )?,
             ContextCommands::SetUrl { url } => {
                 emit(format, &commands::context::set_url(&profile, &url)?)?
             }

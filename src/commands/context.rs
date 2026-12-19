@@ -1,4 +1,5 @@
 use crate::api::ApiClient;
+use crate::config::link::{FoundLink, ServiceLink};
 use crate::config::ActiveProfile;
 use crate::output::Report;
 use anyhow::Result;
@@ -13,6 +14,8 @@ pub struct Context {
     pub authenticated: bool,
     pub project_id: Option<Uuid>,
     pub project_name: Option<String>,
+    /// The service the working folder is linked to with `runsite link`.
+    pub linked_service: Option<ServiceLink>,
 }
 
 impl Report for Context {
@@ -26,10 +29,14 @@ impl Report for Context {
         };
         writeln!(out, "Auth:     {}", auth)?;
         match (self.project_id, &self.project_name) {
-            (Some(id), Some(name)) => writeln!(out, "Project:  {} ({})", name, id),
-            (Some(id), None) => writeln!(out, "Project:  {}", id),
-            (None, _) => Ok(()),
+            (Some(id), Some(name)) => writeln!(out, "Project:  {} ({})", name, id)?,
+            (Some(id), None) => writeln!(out, "Project:  {}", id)?,
+            (None, _) => {}
         }
+        if let Some(link) = &self.linked_service {
+            writeln!(out, "Linked:   {} ({})", link.service_name, link.service_id)?;
+        }
+        Ok(())
     }
 }
 
@@ -44,7 +51,11 @@ impl Report for ApiUrlSet {
     }
 }
 
-pub async fn show(client: &ApiClient, profile: &ActiveProfile) -> Result<Context> {
+pub async fn show(
+    client: &ApiClient,
+    profile: &ActiveProfile,
+    link: Option<&FoundLink>,
+) -> Result<Context> {
     let project_id = profile.current_project_id();
     // The config only stores the id; the name needs a lookup, and staying
     // silent about it beats failing `context show` when the API is down.
@@ -58,6 +69,7 @@ pub async fn show(client: &ApiClient, profile: &ActiveProfile) -> Result<Context
         authenticated: profile.is_authenticated(),
         project_id,
         project_name,
+        linked_service: link.map(|found| found.link.clone()),
     })
 }
 
@@ -86,7 +98,7 @@ mod tests {
         .await;
         let (client, profile) = session_in_project(&server, Some(PROJECT_ID));
 
-        let context = show(&client, &profile).await.unwrap();
+        let context = show(&client, &profile, None).await.unwrap();
 
         assert_eq!(context.project_name.as_deref(), Some("shop"));
         assert_eq!(render_json(&context)["authenticated"], true);
@@ -98,7 +110,7 @@ mod tests {
         let server = MockServer::start().await;
         let (client, profile) = session_in_project(&server, Some(PROJECT_ID));
 
-        let context = show(&client, &profile).await.unwrap();
+        let context = show(&client, &profile, None).await.unwrap();
 
         assert_eq!(context.project_name, None);
         assert!(render_text(&context).contains(&format!("Project:  {PROJECT_ID}\n")));
