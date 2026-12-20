@@ -578,4 +578,16 @@ mod tests {
         assert_eq!(parsed.status, ServiceStatus::Running);
         assert_eq!(parsed.max_instances, Some(3));
     }
+
+    #[test]
+    fn worker_without_subdomain_or_url_deserializes() {
+        let json = r#"{
+            "id": "00000000-0000-0000-0000-000000000001", "name": "queue", "status": "running",
+            "url": null, "subdomain": null, "project_type": "worker"
+        }"#;
+
+        let parsed: Service = serde_json::from_str(json).expect("worker should deserialize");
+        assert!(parsed.subdomain.is_none());
+        assert!(parsed.url.is_none());
+    }
 }

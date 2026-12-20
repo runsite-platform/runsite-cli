@@ -1,6 +1,7 @@
 use crate::api::{ApiClient, ContainerLogs};
 use crate::output::Report;
 use anyhow::Result;
+use chrono::DateTime;
 use serde::Serialize;
 use std::io::{self, Write};
 
@@ -29,6 +30,31 @@ pub async fn tail(client: &ApiClient, service: Option<&str>, lines: u32) -> Resu
     }))
 }
 
+/// Print the last `lines` lines, then every new one until the stream ends or the user stops it.
+pub async fn follow(
+    client: &ApiClient,
+    service: Option<&str>,
+    lines: u32,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let id = client.resolve_service_id(service).await?;
+    let mut stream = client.follow_service_logs(id, lines).await?;
+    while let Some(line) = stream.next_line().await? {
+        writeln!(out, "{}", without_timestamp(&line))?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+/// The live stream prefixes each line with the time Kubernetes saw it;
+/// `runsite logs` prints lines as the app wrote them, so `--follow` does too.
+fn without_timestamp(line: &str) -> &str {
+    match line.split_once(' ') {
+        Some((stamp, rest)) if DateTime::parse_from_rfc3339(stamp).is_ok() => rest,
+        _ => line,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,6 +64,16 @@ mod tests {
         Logs(ContainerLogs {
             logs: text.to_string(),
         })
+    }
+
+    #[test]
+    fn followed_lines_lose_the_kubernetes_timestamp() {
+        assert_eq!(
+            without_timestamp("2026-12-18T10:00:00.123456789Z GET / 200"),
+            "GET / 200"
+        );
+        assert_eq!(without_timestamp("GET / 200"), "GET / 200");
+        assert_eq!(without_timestamp("no-spaces"), "no-spaces");
     }
 
     #[test]

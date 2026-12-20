@@ -1,4 +1,5 @@
 mod active_profile;
+pub mod link;
 mod types;
 pub use active_profile::ActiveProfile;
 pub use types::{Config, Profile};

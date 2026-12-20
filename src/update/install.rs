@@ -326,18 +326,43 @@ fn write_executable(path: &Path, contents: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// A process forked elsewhere in this program at the moment the binary was
+/// written still holds it open for writing; exec fails until that child execs.
+const TEXT_FILE_BUSY_RETRIES: u32 = 5;
+
+fn is_text_file_busy(error: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        error.raw_os_error() == Some(libc::ETXTBSY)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = error;
+        false
+    }
+}
+
 /// Run the downloaded binary once, so a broken build never replaces a working one.
 async fn check_binary_runs(path: &Path, expected_version: &str) -> Result<()> {
-    let run = tokio::process::Command::new(path)
-        .arg("--version")
-        .kill_on_drop(true)
-        .output();
-    let result = tokio::time::timeout(Duration::from_secs(15), run)
-        .await
-        .context("the downloaded binary did not respond; keeping the current version")?
-        .context(
-            "the downloaded binary does not run on this system; keeping the current version",
-        )?;
+    let mut busy_retries_left = TEXT_FILE_BUSY_RETRIES;
+    let result = loop {
+        let run = tokio::process::Command::new(path)
+            .arg("--version")
+            .kill_on_drop(true)
+            .output();
+        let finished = tokio::time::timeout(Duration::from_secs(15), run)
+            .await
+            .context("the downloaded binary did not respond; keeping the current version")?;
+        match finished {
+            Err(error) if is_text_file_busy(&error) && busy_retries_left > 0 => {
+                busy_retries_left -= 1;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            other => break other.context(
+                "the downloaded binary does not run on this system; keeping the current version",
+            )?,
+        }
+    };
     let reported = String::from_utf8_lossy(&result.stdout);
     // `runsite --version` prints `runsite 0.4.0`; a substring match would take 10.4.0 too.
     let reports_expected = reported
