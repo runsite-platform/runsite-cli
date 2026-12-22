@@ -26,6 +26,9 @@ _Avoid_: API key, token
 A sender of transactional email with its own sending domains. It belongs to the workspace, not to a **Project**.
 _Avoid_: mailbox, email
 
+**Connection**:
+A link that saves the credentials of a **Database**, **Bucket** or **Email service** as env vars of a **Service**.
+
 **Deployment**:
 One build-and-release attempt of a service.
 

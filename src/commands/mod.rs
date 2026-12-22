@@ -1,6 +1,8 @@
 pub mod auth;
 pub mod billing;
 pub mod bucket;
+mod confirm;
+mod connection;
 pub mod context;
 pub mod database;
 pub mod deploy;
@@ -11,6 +13,7 @@ pub mod env;
 pub mod link;
 pub mod logs;
 pub mod metrics;
+mod new_file;
 pub mod project;
 pub mod service;
 pub mod shell;

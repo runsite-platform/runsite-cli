@@ -1,6 +1,7 @@
 use super::{
-    ApiClient, Connection, ConnectionCreate, ContainerLogs, MetricsHistory, MetricsPoint,
-    ProjectScope, ResourceMetrics, Service, ServiceList, ServiceRuntimeStatus, WebServiceCreate,
+    ApiClient, Connection, ConnectionCreate, ConnectionKind, ContainerLogs, MetricsHistory,
+    MetricsPoint, ProjectScope, ResourceMetrics, Service, ServiceList, ServiceRuntimeStatus,
+    WebServiceCreate,
 };
 use anyhow::Result;
 use uuid::Uuid;
@@ -29,17 +30,15 @@ impl ApiClient {
         Ok(list.web_services)
     }
 
-    /// Saves the target's credentials as env vars of the service. `target_type`
-    /// is the API's name: `database`, `redis`, `storage_bucket` or
-    /// `email_service`.
+    /// Saves the target's credentials as env vars of the service.
     pub async fn connect_service(
         &self,
         service_id: Uuid,
-        target_type: &str,
+        target_type: ConnectionKind,
         target_id: Uuid,
     ) -> Result<Connection> {
         let body = ConnectionCreate {
-            target_type: target_type.to_string(),
+            target_type,
             target_id,
         };
         self.post(

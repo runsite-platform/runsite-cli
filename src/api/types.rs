@@ -99,6 +99,16 @@ pub struct DatabaseTarget {
     pub name: String,
 }
 
+impl DatabaseTarget {
+    pub fn connection_kind(&self) -> ConnectionKind {
+        if self.kind == "valkey" {
+            ConnectionKind::Redis
+        } else {
+            ConnectionKind::Database
+        }
+    }
+}
+
 impl From<ManagedDatabase> for DatabaseTarget {
     fn from(database: ManagedDatabase) -> Self {
         Self {
@@ -142,9 +152,19 @@ pub struct DatabaseCreate {
     pub project_id: Option<Uuid>,
 }
 
+/// What a service can be connected to, spelled as the API spells it.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionKind {
+    Database,
+    Redis,
+    StorageBucket,
+    EmailService,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ConnectionCreate {
-    pub target_type: String,
+    pub target_type: ConnectionKind,
     pub target_id: Uuid,
 }
 

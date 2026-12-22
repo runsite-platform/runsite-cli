@@ -1,5 +1,5 @@
 use super::{
-    ApiClient, Connection, DatabaseCreate, DatabaseDetail, DatabaseRuntimeStatus, DatabaseTarget,
+    ApiClient, DatabaseCreate, DatabaseDetail, DatabaseRuntimeStatus, DatabaseTarget,
     ManagedDatabase, ManagedDatabaseList, ProjectScope, ServicePlan, ServicePlanList,
 };
 use anyhow::{anyhow, Result};
@@ -90,21 +90,6 @@ impl ApiClient {
             .await
     }
 
-    /// Exposes `database` to the service as a secret env var.
-    pub async fn connect_database(
-        &self,
-        service_id: Uuid,
-        database: &DatabaseTarget,
-    ) -> Result<Connection> {
-        let target_type = if database.kind == "valkey" {
-            "redis"
-        } else {
-            "database"
-        };
-        self.connect_service(service_id, target_type, database.id)
-            .await
-    }
-
     /// `service_type` is the API's name: `web_service`, `postgresql` or `redis`.
     pub async fn plans(&self, service_type: &str) -> Result<Vec<ServicePlan>> {
         let list: ServicePlanList = self
@@ -153,8 +138,9 @@ impl ApiClient {
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use crate::api::ConnectionKind;
     use crate::api::DatabaseStatus;
-    use wiremock::matchers::{body_partial_json, method, path, query_param};
+    use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn database_json(id: &str, name: &str, kind: &str) -> serde_json::Value {
@@ -299,33 +285,19 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn a_valkey_instance_connects_as_redis() {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path(format!(
-                "/api/v1/web-services/{SERVICE_ID}/connections"
-            )))
-            .and(body_partial_json(
-                serde_json::json!({"target_type": "redis", "target_id": DATABASE_ID}),
-            ))
-            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
-                "id": SERVICE_ID, "target_type": "redis", "env_var_key": "REDIS_URL"
-            })))
-            .expect(1)
-            .mount(&server)
-            .await;
-
-        let cache = DatabaseTarget {
-            id: uuid(DATABASE_ID),
-            kind: "valkey".to_string(),
-            name: "cache".to_string(),
-        };
-        let connection = client_for(&server)
-            .connect_database(uuid(SERVICE_ID), &cache)
-            .await
-            .unwrap();
-        assert_eq!(connection.env_var_key, "REDIS_URL");
+    #[test]
+    fn a_valkey_instance_connects_as_redis() {
+        for (kind, expected) in [
+            ("valkey", ConnectionKind::Redis),
+            ("postgresql", ConnectionKind::Database),
+        ] {
+            let target = DatabaseTarget {
+                id: uuid(DATABASE_ID),
+                kind: kind.to_string(),
+                name: "main".to_string(),
+            };
+            assert_eq!(target.connection_kind(), expected);
+        }
     }
 
     #[tokio::test]

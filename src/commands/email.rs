@@ -1,4 +1,5 @@
-use crate::api::{ApiClient, Connection, EmailDomain, EmailService, EmailStats};
+use super::connection::{connect_to_service, ResourceConnected};
+use crate::api::{ApiClient, ConnectionKind, EmailDomain, EmailService, EmailStats};
 use crate::output::format::{format_time, or_placeholder};
 use crate::output::{write_table, Report};
 use anyhow::{anyhow, Result};
@@ -225,26 +226,6 @@ impl Report for EmailStatistics {
     }
 }
 
-#[derive(Debug, Serialize)]
-#[serde(transparent)]
-pub struct EmailConnected {
-    pub connection: Connection,
-    #[serde(skip)]
-    pub email_service_name: String,
-}
-
-impl Report for EmailConnected {
-    /// The API names only the variable that holds the key.
-    fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
-        writeln!(
-            out,
-            "Connected email service {}. The sending key is saved as {}, with the API URL next to it.",
-            self.email_service_name, self.connection.env_var_key
-        )?;
-        writeln!(out, "Deploy or restart the service to pick it up.")
-    }
-}
-
 pub async fn list(client: &ApiClient) -> Result<EmailServices> {
     Ok(EmailServices(client.email_services().await?))
 }
@@ -301,15 +282,16 @@ pub async fn connect(
     client: &ApiClient,
     email_service: &str,
     service: Option<&str>,
-) -> Result<EmailConnected> {
+) -> Result<ResourceConnected> {
     let target = client.resolve_email_service(email_service).await?;
-    let service_id = client.resolve_service_id(service).await?;
-    Ok(EmailConnected {
-        connection: client
-            .connect_service(service_id, "email_service", target.id)
-            .await?,
-        email_service_name: target.name,
-    })
+    connect_to_service(
+        client,
+        ConnectionKind::EmailService,
+        target.id,
+        target.name,
+        service,
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -38,7 +38,24 @@ pub fn or_placeholder(value: Option<&str>) -> String {
     value.unwrap_or(PLACEHOLDER).to_string()
 }
 
+pub fn euros(cents: i64) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    let magnitude = cents.unsigned_abs();
+    format!("{sign}€{}.{:02}", magnitude / 100, magnitude % 100)
+}
+
 /// The first 8 characters of an ID, as `deployments list` prints it.
 pub fn short_id(id: &uuid::Uuid) -> String {
     id.to_string()[..8].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_amounts_keep_the_sign_in_front() {
+        assert_eq!(euros(-5), "-€0.05");
+        assert_eq!(euros(123_456), "€1234.56");
+    }
 }

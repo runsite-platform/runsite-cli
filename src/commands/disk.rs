@@ -1,17 +1,17 @@
+use super::confirm::confirm;
+use super::new_file::{ExistingFile, NewFile};
 use crate::api::{ApiClient, DiskDownload, DiskListing, DiskUpload};
 use crate::error::ApiError;
 use crate::output::format::format_age;
 use crate::output::{write_table, Report};
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::Utc;
-use dialoguer::Confirm;
 use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
 use serde::Serialize;
-use std::io::{self, IsTerminal, Seek, Write};
+use std::io::{self, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tabled::Tabled;
-use tempfile::NamedTempFile;
 use uuid::Uuid;
 
 /// Limits of a transfer; tests shorten them.
@@ -144,13 +144,6 @@ pub async fn move_file(
     })
 }
 
-fn ensure_can_confirm(skip_confirmation: bool, has_terminal: bool) -> Result<()> {
-    if skip_confirmation || has_terminal {
-        return Ok(());
-    }
-    bail!("deleting from a disk needs confirmation; pass --yes to skip the prompt")
-}
-
 pub async fn delete(
     client: &ApiClient,
     service: Option<&str>,
@@ -158,24 +151,16 @@ pub async fn delete(
     recursive: bool,
     skip_confirmation: bool,
 ) -> Result<DiskChanged> {
-    ensure_can_confirm(skip_confirmation, io::stdin().is_terminal())?;
     let service_id = client.resolve_service_id(service).await?;
-    if !skip_confirmation {
-        let contents = if recursive {
-            " and everything in it"
-        } else {
-            ""
-        };
-        let confirmed = Confirm::new()
-            .with_prompt(format!(
-                "Delete {path}{contents} from the disk? This cannot be undone"
-            ))
-            .default(false)
-            .interact()?;
-        if !confirmed {
-            bail!("aborted");
-        }
-    }
+    let contents = if recursive {
+        " and everything in it"
+    } else {
+        ""
+    };
+    confirm(
+        &format!("Delete {path}{contents} from the disk? This cannot be undone"),
+        skip_confirmation,
+    )?;
     client.delete_disk_file(service_id, path, recursive).await?;
     Ok(DiskChanged::Deleted {
         path: path.to_string(),
@@ -194,10 +179,9 @@ fn progress_bar(total_bytes: u64, message: &'static str) -> ProgressBar {
     bar
 }
 
-/// A download that can be cut off and continued. The temporary file is removed
-/// on drop unless it is saved.
+/// A download that can be cut off and continued.
 struct PartialDownload {
-    file: NamedTempFile,
+    file: NewFile,
     received_bytes: u64,
     etag: Option<String>,
     progress: ProgressBar,
@@ -205,8 +189,8 @@ struct PartialDownload {
 
 impl PartialDownload {
     fn restart(&mut self) -> Result<()> {
-        self.file.as_file_mut().set_len(0)?;
-        self.file.as_file_mut().rewind()?;
+        self.file.contents().set_len(0)?;
+        self.file.contents().rewind()?;
         self.received_bytes = 0;
         self.progress.set_position(0);
         Ok(())
@@ -248,9 +232,7 @@ impl PartialDownload {
         let total_bytes = self.received_bytes + rest.remaining_bytes;
         self.progress.set_length(total_bytes);
         while let Some(chunk) = rest.next_chunk().await? {
-            self.file
-                .write_all(&chunk)
-                .context("could not write the downloaded file")?;
+            self.file.write_all(&chunk)?;
             self.received_bytes += chunk.len() as u64;
             self.progress.set_position(self.received_bytes);
         }
@@ -297,27 +279,18 @@ pub async fn download(
         Some(file) => file.to_path_buf(),
         None => PathBuf::from(file_name_of(path)?),
     };
-    let already_exists = || {
-        anyhow!(
-            "{} already exists; pass --force to replace it",
-            target.display()
-        )
+    let existing = if overwrite {
+        ExistingFile::Replace
+    } else {
+        ExistingFile::Keep {
+            hint: "pass --force to replace it",
+        }
     };
-    if target.is_dir() {
-        bail!("{} is a folder", target.display());
-    }
-    if target.exists() && !overwrite {
-        return Err(already_exists());
-    }
+    let file = NewFile::create(target, existing)?;
     let service_id = client.resolve_service_id(service).await?;
 
-    let folder = target
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
     let mut partial = PartialDownload {
-        file: NamedTempFile::new_in(folder)
-            .with_context(|| format!("could not write to {}", folder.display()))?,
+        file,
         received_bytes: 0,
         etag: None,
         progress: progress_bar(0, "Downloading"),
@@ -333,20 +306,9 @@ pub async fn download(
     partial.progress.finish_and_clear();
 
     let size_bytes = partial.received_bytes;
-    if overwrite {
-        partial.file.persist(&target)?;
-    } else {
-        partial.file.persist_noclobber(&target).map_err(|error| {
-            if error.error.kind() == io::ErrorKind::AlreadyExists {
-                already_exists()
-            } else {
-                error.into()
-            }
-        })?;
-    }
     Ok(FileDownloaded {
         path: path.to_string(),
-        file: target,
+        file: partial.file.save()?,
         size_bytes,
     })
 }
@@ -776,16 +738,6 @@ mod tests {
         delete(&client_for(&server), Some(SERVICE_ID), "/cache", true, true)
             .await
             .unwrap();
-    }
-
-    #[test]
-    fn deleting_without_a_terminal_needs_yes() {
-        assert!(ensure_can_confirm(false, false)
-            .unwrap_err()
-            .to_string()
-            .contains("--yes"));
-        assert!(ensure_can_confirm(true, false).is_ok());
-        assert!(ensure_can_confirm(false, true).is_ok());
     }
 
     #[test]

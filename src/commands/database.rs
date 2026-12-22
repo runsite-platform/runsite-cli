@@ -1,12 +1,13 @@
+use super::confirm::confirm;
+use super::connection::{connect_to_service, ResourceConnected};
 use crate::api::{
-    ApiClient, Connection, DatabaseCommand, DatabaseCreate, DatabaseDetail, DatabaseEngine,
+    ApiClient, DatabaseCommand, DatabaseCreate, DatabaseDetail, DatabaseEngine,
     DatabaseRuntimeStatus, ManagedDatabase, ProjectScope, ServicePlan,
 };
 use crate::cli::{DbEngine, PlanServiceType};
-use crate::output::format::{colorize_status, or_placeholder, PLACEHOLDER};
+use crate::output::format::{colorize_status, euros, or_placeholder, PLACEHOLDER};
 use crate::output::{write_table, Report};
-use anyhow::{bail, Result};
-use dialoguer::Confirm;
+use anyhow::Result;
 use serde::Serialize;
 use std::io::{self, Write};
 use tabled::Tabled;
@@ -59,7 +60,7 @@ impl From<&ServicePlan> for PlanRow {
         Self {
             slug: plan.slug.clone(),
             name: plan.name.clone(),
-            price: format!("€{:.2}", plan.monthly_price_cents as f64 / 100.0),
+            price: euros(plan.monthly_price_cents),
             cpu: optional_number(plan.cpu_limit),
             memory: optional_number(plan.memory_limit_mb),
             storage: optional_number(plan.storage_limit_gb),
@@ -173,24 +174,6 @@ impl Report for DatabaseCreated {
 
 #[derive(Debug, Serialize)]
 #[serde(transparent)]
-pub struct DatabaseConnected {
-    pub connection: Connection,
-    #[serde(skip)]
-    pub database_name: String,
-}
-
-impl Report for DatabaseConnected {
-    fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
-        writeln!(
-            out,
-            "Connected {} as secret env var {}. Deploy or restart the service to pick it up.",
-            self.database_name, self.connection.env_var_key
-        )
-    }
-}
-
-#[derive(Debug, Serialize)]
-#[serde(transparent)]
 pub struct DatabaseStateChanged {
     pub status: DatabaseRuntimeStatus,
     #[serde(skip)]
@@ -274,13 +257,16 @@ pub async fn connect(
     client: &ApiClient,
     database: &str,
     service: Option<&str>,
-) -> Result<DatabaseConnected> {
+) -> Result<ResourceConnected> {
     let target = client.resolve_database(database).await?;
-    let service_id = client.resolve_service_id(service).await?;
-    Ok(DatabaseConnected {
-        connection: client.connect_database(service_id, &target).await?,
-        database_name: target.name,
-    })
+    connect_to_service(
+        client,
+        target.connection_kind(),
+        target.id,
+        target.name,
+        service,
+    )
+    .await
 }
 
 pub async fn change_state(
@@ -302,18 +288,13 @@ pub async fn delete(
     skip_confirmation: bool,
 ) -> Result<DatabaseDeleted> {
     let target = client.resolve_database(database).await?;
-    if !skip_confirmation {
-        let confirmed = Confirm::new()
-            .with_prompt(format!(
-                "Delete {} {} and all its data? This cannot be undone",
-                target.kind, target.name
-            ))
-            .default(false)
-            .interact()?;
-        if !confirmed {
-            bail!("aborted");
-        }
-    }
+    confirm(
+        &format!(
+            "Delete {} {} and all its data? This cannot be undone",
+            target.kind, target.name
+        ),
+        skip_confirmation,
+    )?;
     client.delete_database(target.id).await?;
     Ok(DatabaseDeleted {
         database_id: target.id,
