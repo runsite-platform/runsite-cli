@@ -27,12 +27,14 @@ jobs:
             archive_ext: tar.gz
 
           - target: x86_64-apple-darwin
-            os: macos-latest
+            os: ubuntu-latest
+            macos_min: '10.12'
             binary: runsite
             archive_ext: tar.gz
 
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: ubuntu-latest
+            macos_min: '11.0'
             binary: runsite
             archive_ext: tar.gz
 
@@ -45,6 +47,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Rust toolchain
+        if: "!contains(matrix.target, 'darwin')"
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -57,8 +60,17 @@ jobs:
         if: contains(matrix.target, 'linux')
         run: cross build --release --target ${{ matrix.target }}
 
-      - name: Build (macOS / Windows native)
-        if: "!contains(matrix.target, 'linux')"
+      # Built on Linux: hosted macOS runners can be unavailable for hours. The image carries the macOS SDK.
+      - name: Build (macOS via zigbuild)
+        if: contains(matrix.target, 'darwin')
+        run: |
+          docker run --rm -v "$PWD:/io" -w /io \
+            -e MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos_min }} \
+            ghcr.io/rust-cross/cargo-zigbuild:0.25.1 \
+            cargo zigbuild --locked --release --target ${{ matrix.target }}
+
+      - name: Build (Windows native)
+        if: contains(matrix.target, 'windows')
         run: cargo build --release --target ${{ matrix.target }}
 
       - name: Package (Unix)

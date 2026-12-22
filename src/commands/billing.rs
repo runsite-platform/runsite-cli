@@ -1,21 +1,16 @@
+use super::confirm::confirm;
+use super::new_file::{ExistingFile, NewFile};
 use crate::api::{ApiClient, Balance, Invoice, SpendingLimit, SpendingLimitUpdate, Usage};
+use crate::output::format::euros;
 use crate::output::{write_table, Report};
-use anyhow::{anyhow, bail, Result};
+use anyhow::Result;
 use colored::Colorize;
-use dialoguer::Confirm;
 use serde::Serialize;
-use std::fs::OpenOptions;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use tabled::Tabled;
 
 const LARGEST_LIMIT_CENTS: i64 = 10_000_000;
-
-fn euros(cents: i64) -> String {
-    let sign = if cents < 0 { "-" } else { "" };
-    let magnitude = cents.unsigned_abs();
-    format!("{sign}€{}.{:02}", magnitude / 100, magnitude % 100)
-}
 
 /// Whole euros or up to two decimals, read without floating point.
 pub fn parse_euros(text: &str) -> Result<i64, String> {
@@ -303,28 +298,14 @@ pub async fn download_statement(
     let target = file
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from(format!("runsite-statement-{month}.pdf")));
-    if target.exists() {
-        bail!(
-            "{} already exists; pass another path with --file",
-            target.display()
-        );
-    }
-    let statement = client.statement_pdf(month).await?;
-    let could_not_write =
-        |error: io::Error| anyhow!("could not write {}: {error}", target.display());
-    let mut handle = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&target)
-        .map_err(could_not_write)?;
-    if let Err(error) = handle.write_all(&statement) {
-        // A partial file would block the next attempt.
-        let _ = std::fs::remove_file(&target);
-        return Err(could_not_write(error));
-    }
+    let keep_existing = ExistingFile::Keep {
+        hint: "pass another path with --file",
+    };
+    let mut file = NewFile::create(target, keep_existing)?;
+    file.write_all(&client.statement_pdf(month).await?)?;
     Ok(StatementSaved {
         month: month.to_string(),
-        file: target,
+        file: file.save()?,
     })
 }
 
@@ -356,37 +337,24 @@ async fn restart_advice(client: &ApiClient) -> RestartAdvice {
     }
 }
 
-fn ensure_can_confirm(skip_confirmation: bool, has_terminal: bool) -> Result<()> {
-    if skip_confirmation || has_terminal {
-        return Ok(());
-    }
-    bail!("changing the spending limit needs confirmation; pass --yes to skip the prompt")
-}
-
 pub async fn change_limit(
     client: &ApiClient,
     new_limit_cents: Option<i64>,
     skip_confirmation: bool,
 ) -> Result<LimitChanged> {
-    ensure_can_confirm(skip_confirmation, io::stdin().is_terminal())?;
     let current = client.spending_limit().await?;
     let previous_limit_cents = active_limit_cents(&current);
     if let Some(warning) = stop_warning(&current, new_limit_cents) {
         eprintln!("{}: {warning}", "warning".yellow());
     }
-    if !skip_confirmation {
-        let new_limit = describe_limit_cents(new_limit_cents);
-        let confirmed = Confirm::new()
-            .with_prompt(format!(
-                "Change the monthly spending limit from {} to {new_limit}?",
-                describe_limit_cents(previous_limit_cents)
-            ))
-            .default(false)
-            .interact()?;
-        if !confirmed {
-            bail!("aborted");
-        }
-    }
+    confirm(
+        &format!(
+            "Change the monthly spending limit from {} to {}?",
+            describe_limit_cents(previous_limit_cents),
+            describe_limit_cents(new_limit_cents)
+        ),
+        skip_confirmation,
+    )?;
     let limit = client
         .update_spending_limit(&SpendingLimitUpdate {
             spending_limit_cents: new_limit_cents,
@@ -469,12 +437,6 @@ mod tests {
         ] {
             assert!(parse_month(text).is_err(), "{text}");
         }
-    }
-
-    #[test]
-    fn negative_amounts_keep_the_sign_in_front() {
-        assert_eq!(euros(-5), "-€0.05");
-        assert_eq!(euros(123_456), "€1234.56");
     }
 
     #[tokio::test]
@@ -726,13 +688,6 @@ mod tests {
 
         assert_eq!(report.restart_advice, None);
         assert!(render_text(&report).contains("Paid services are stopped"));
-    }
-
-    #[test]
-    fn a_change_without_a_terminal_needs_yes() {
-        assert!(ensure_can_confirm(false, false).is_err());
-        assert!(ensure_can_confirm(true, false).is_ok());
-        assert!(ensure_can_confirm(false, true).is_ok());
     }
 
     #[tokio::test]

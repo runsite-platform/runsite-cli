@@ -1,3 +1,4 @@
+use super::confirm::confirm;
 use super::parse_key_value;
 use crate::api::{
     ApiClient, EnvVarCreate, ProjectScope, Service, ServiceCommand, ServiceRuntimeStatus,
@@ -7,7 +8,6 @@ use crate::cli::ServiceCreateArgs;
 use crate::output::format::{colorize_status, format_time, or_placeholder};
 use crate::output::{write_table, Report};
 use anyhow::{bail, Result};
-use dialoguer::Confirm;
 use serde::Serialize;
 use std::io::{self, Write};
 use tabled::Tabled;
@@ -217,18 +217,13 @@ pub async fn delete(
 ) -> Result<ServiceDeleted> {
     let id = client.resolve_service_id(Some(service)).await?;
     let target = client.service(id).await?;
-    if !skip_confirmation {
-        let confirmed = Confirm::new()
-            .with_prompt(format!(
-                "Delete service {} with its disk and env vars? This cannot be undone",
-                target.name
-            ))
-            .default(false)
-            .interact()?;
-        if !confirmed {
-            bail!("aborted");
-        }
-    }
+    confirm(
+        &format!(
+            "Delete service {} with its disk and env vars? This cannot be undone",
+            target.name
+        ),
+        skip_confirmation,
+    )?;
     client.delete_service(id).await?;
     Ok(ServiceDeleted {
         service_id: id,

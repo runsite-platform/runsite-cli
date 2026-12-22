@@ -1,15 +1,16 @@
+use super::confirm::confirm;
+use super::connection::{connect_to_service, ResourceConnected};
 use crate::api::{
-    ApiClient, Bucket, BucketCreate, BucketUpdate, Connection, StorageKey, StorageKeyCreate,
+    ApiClient, Bucket, BucketCreate, BucketUpdate, ConnectionKind, StorageKey, StorageKeyCreate,
     StorageKeyCreated, StorageKeyPermissions,
 };
 use crate::output::format::{format_time, or_placeholder};
 use crate::output::{write_table, Report};
-use anyhow::{bail, Result};
-use dialoguer::Confirm;
+use anyhow::Result;
 use indicatif::HumanBytes;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 use tabled::Tabled;
 use uuid::Uuid;
 
@@ -148,29 +149,6 @@ impl Report for BucketDeleted {
     }
 }
 
-#[derive(Debug, Serialize)]
-#[serde(transparent)]
-pub struct BucketConnected {
-    pub connection: Connection,
-    #[serde(skip)]
-    pub bucket_name: String,
-}
-
-impl Report for BucketConnected {
-    /// The API names only the first variable it saved.
-    fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
-        writeln!(
-            out,
-            "Connected bucket {}. Its S3 settings are saved as env vars, starting with {}.",
-            self.bucket_name, self.connection.env_var_key
-        )?;
-        writeln!(
-            out,
-            "The key can read and write objects, not delete them. Deploy or restart the service to pick it up."
-        )
-    }
-}
-
 #[derive(Tabled)]
 struct KeyRow {
     #[tabled(rename = "NAME")]
@@ -266,23 +244,6 @@ impl Report for AccessKeyDeleted {
     }
 }
 
-fn confirm(prompt: String, skip_confirmation: bool) -> Result<()> {
-    if skip_confirmation {
-        return Ok(());
-    }
-    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
-        bail!("this needs a confirmation; pass --yes to run it without a terminal");
-    }
-    if !Confirm::new()
-        .with_prompt(prompt)
-        .default(false)
-        .interact()?
-    {
-        bail!("aborted");
-    }
-    Ok(())
-}
-
 pub async fn list(client: &ApiClient) -> Result<Buckets> {
     Ok(Buckets(client.buckets().await?))
 }
@@ -311,15 +272,16 @@ pub async fn connect(
     client: &ApiClient,
     name: &str,
     service: Option<&str>,
-) -> Result<BucketConnected> {
+) -> Result<ResourceConnected> {
     let bucket = client.bucket(name).await?;
-    let service_id = client.resolve_service_id(service).await?;
-    Ok(BucketConnected {
-        connection: client
-            .connect_service(service_id, "storage_bucket", bucket.id)
-            .await?,
-        bucket_name: bucket.name,
-    })
+    connect_to_service(
+        client,
+        ConnectionKind::StorageBucket,
+        bucket.id,
+        bucket.name,
+        service,
+    )
+    .await
 }
 
 pub async fn delete(
@@ -329,7 +291,7 @@ pub async fn delete(
 ) -> Result<BucketDeleted> {
     let bucket = client.bucket(name).await?;
     confirm(
-        format!(
+        &format!(
             "Delete bucket {} and everything in it ({} objects, {})? This cannot be undone",
             bucket.name,
             bucket.object_count,
@@ -389,7 +351,7 @@ pub async fn delete_key(
     skip_confirmation: bool,
 ) -> Result<AccessKeyDeleted> {
     confirm(
-        format!("Revoke key {key_id}? Apps that use it will lose access to storage"),
+        &format!("Revoke key {key_id}? Apps that use it will lose access to storage"),
         skip_confirmation,
     )?;
     client.delete_storage_key(key_id).await?;
