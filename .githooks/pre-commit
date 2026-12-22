@@ -1,0 +1,16 @@
+#!/bin/sh
+# Formatting and lints, the same as CI. Skip once with `git commit --no-verify`.
+set -e
+
+if git diff --cached --quiet -- '*.rs' Cargo.toml Cargo.lock; then
+    exit 0
+fi
+
+# Git points these at the repository being committed to, which confuses tools.
+unset $(git rev-parse --local-env-vars)
+
+cargo fmt --check || {
+    echo "pre-commit: run 'cargo fmt' and stage the result" >&2
+    exit 1
+}
+cargo clippy --quiet --all-targets -- -D warnings
