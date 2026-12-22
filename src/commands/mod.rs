@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod billing;
+pub mod bucket;
 pub mod context;
 pub mod database;
 pub mod deploy;

@@ -483,6 +483,88 @@ pub struct SpendingLimitUpdate {
     pub spending_limit_enabled: bool,
 }
 
+// Object storage
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct Bucket {
+    pub id: Uuid,
+    pub name: String,
+    pub is_public: bool,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub storage_bytes_used: u64,
+    #[serde(default)]
+    pub object_count: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BucketList {
+    pub buckets: Vec<Bucket>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BucketCreate {
+    pub name: String,
+    pub is_public: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BucketUpdate {
+    pub is_public: bool,
+}
+
+/// What an S3 access key may do with objects.
+#[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq)]
+pub struct StorageKeyPermissions {
+    pub read: bool,
+    pub write: bool,
+    pub delete: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct StorageKey {
+    pub id: Uuid,
+    pub access_key: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub permissions: StorageKeyPermissions,
+    #[serde(default)]
+    pub last_used_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+    /// `None` for a key that works on every bucket of the workspace.
+    #[serde(default)]
+    pub bucket_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StorageKeyList {
+    pub keys: Vec<StorageKey>,
+    pub total: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StorageKeyCreate {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub bucket_id: Uuid,
+    pub permissions: StorageKeyPermissions,
+}
+
+/// The only answer that carries the secret key.
+#[derive(Deserialize, Serialize)]
+pub struct StorageKeyCreated {
+    pub id: Uuid,
+    pub access_key: String,
+    pub secret_key: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub permissions: StorageKeyPermissions,
+    pub endpoint_url: String,
+    pub region: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

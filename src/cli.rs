@@ -132,6 +132,10 @@ pub enum Commands {
     #[command(subcommand)]
     Db(DbCommands),
 
+    /// Manage object storage buckets and their S3 access keys
+    #[command(subcommand)]
+    Bucket(BucketCommands),
+
     /// List plans with monthly prices
     Plans {
         /// Service type
@@ -414,6 +418,100 @@ pub enum DbCommands {
         /// Service name or ID
         #[arg(long)]
         service: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum BucketCommands {
+    /// List every bucket in the workspace
+    List,
+
+    /// Show a bucket's access, size and object count
+    Status {
+        /// Bucket name
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        name: String,
+    },
+
+    /// Create a bucket, private unless --public is given
+    Create {
+        /// Bucket name, unique across all Runsite accounts
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        name: String,
+
+        /// Let anyone download the bucket's objects without a key
+        #[arg(long)]
+        public: bool,
+    },
+
+    /// Make a bucket public or private
+    #[command(group = ArgGroup::new("access").required(true))]
+    Update {
+        /// Bucket name
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        name: String,
+
+        /// Let anyone download the bucket's objects without a key
+        #[arg(long, group = "access")]
+        public: bool,
+
+        /// Require a key to download the bucket's objects
+        #[arg(long, group = "access")]
+        private: bool,
+    },
+
+    /// Delete a bucket and every object in it (needs an admin API key)
+    Delete {
+        /// Bucket name
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        name: String,
+
+        /// Skip the confirmation prompt
+        #[arg(long)]
+        yes: bool,
+    },
+
+    /// Manage S3 access keys
+    #[command(subcommand)]
+    Keys(BucketKeyCommands),
+}
+
+#[derive(Subcommand)]
+pub enum BucketKeyCommands {
+    /// List S3 access keys; secrets are never shown again
+    List {
+        /// Only keys that work on this bucket
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        bucket: Option<String>,
+    },
+
+    /// Create a key for one bucket and print its secret once
+    Create {
+        /// Bucket name
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        bucket: String,
+
+        /// Label shown in the dashboard
+        #[arg(long)]
+        name: Option<String>,
+
+        /// Only allow reading objects
+        #[arg(long, conflicts_with = "allow_delete")]
+        read_only: bool,
+
+        /// Also allow deleting objects
+        #[arg(long)]
+        allow_delete: bool,
+    },
+
+    /// Revoke a key (needs an admin API key)
+    Delete {
+        /// Key ID from `runsite bucket keys list`
+        key_id: uuid::Uuid,
+
+        /// Skip the confirmation prompt
+        #[arg(long)]
+        yes: bool,
     },
 }
 
