@@ -17,9 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners are scarce, and a job that waits too long fails the run.
-        # Pull requests are checked on macOS, so pushes to main are not checked again.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -33,3 +31,18 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+
+  # Hosted macOS runners can be unavailable for hours, so macOS is only built,
+  # the same way as in release.yml. The tests run on Linux and Windows.
+  macos-build:
+    name: Build for macOS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: |
+          docker run --rm -v "$PWD:/io" -w /io \
+            -e MACOSX_DEPLOYMENT_TARGET=11.0 \
+            -e RUSTFLAGS="-D warnings" \
+            ghcr.io/rust-cross/cargo-zigbuild:0.25.1 \
+            cargo zigbuild --locked --target aarch64-apple-darwin
