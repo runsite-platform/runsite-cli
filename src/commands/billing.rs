@@ -74,6 +74,11 @@ impl Report for Balance {
             )?;
         }
         match self.estimated_days_left {
+            Some(_) if self.available_cents <= 0 => writeln!(
+                out,
+                "Spending:     {} per day",
+                euros(self.daily_burn_cents)
+            )?,
             Some(days) => writeln!(
                 out,
                 "Spending:     {} per day, enough for about {days:.1} days",
@@ -485,6 +490,22 @@ mod tests {
         assert!(text.contains("expires 2026-12-30"));
         assert!(text.contains("until -€10.00"));
         assert_eq!(render_json(&report)["available_cents"], 1500);
+    }
+
+    #[tokio::test]
+    async fn balance_in_debt_shows_spending_without_days_left() {
+        let server = MockServer::start().await;
+        let mut body = balance_json(Some(0.0), true);
+        body["balance_cents"] = json!(-320);
+        body["trial_credit_cents"] = json!(0);
+        body["available_cents"] = json!(-320);
+        serve(&server, BALANCE_PATH, body).await;
+
+        let text = render_text(&balance(&client_for(&server)).await.unwrap());
+
+        assert!(text.contains("Available:    -€3.20"));
+        assert!(text.contains("Spending:     €1.00 per day\n"));
+        assert!(!text.contains("days"));
     }
 
     #[tokio::test]
