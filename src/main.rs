@@ -14,8 +14,8 @@ use anyhow::Result;
 use api::{DatabaseCommand, ServiceCommand};
 use clap::Parser;
 use cli::{
-    Cli, Commands, ContextCommands, DbCommands, DeploymentCommands, EnvCommands, OutputFormat,
-    ProjectCommands, ServiceCommands,
+    BillingCommands, Cli, Commands, ContextCommands, DbCommands, DeploymentCommands, EnvCommands,
+    LimitCommands, OutputFormat, ProjectCommands, ServiceCommands,
 };
 use output::emit;
 use std::io;
@@ -234,6 +234,11 @@ async fn run(cli: Cli) -> Result<()> {
                 .await?;
         }
 
+        Commands::Metrics { service, period } => emit(
+            format,
+            &commands::metrics::show(&client, service.as_deref(), period).await?,
+        )?,
+
         Commands::Shell { service } => {
             commands::shell::interactive(&client, service.as_deref()).await?
         }
@@ -313,6 +318,37 @@ async fn run(cli: Cli) -> Result<()> {
             format,
             &commands::database::plans(&client, service_type).await?,
         )?,
+
+        Commands::Billing(sub) => match sub {
+            BillingCommands::Balance => emit(format, &commands::billing::balance(&client).await?)?,
+            BillingCommands::Usage => emit(format, &commands::billing::usage(&client).await?)?,
+            BillingCommands::Invoices {
+                download: Some(month),
+                file,
+                ..
+            } => emit(
+                format,
+                &commands::billing::download_statement(&client, &month, file.as_deref()).await?,
+            )?,
+            BillingCommands::Invoices { limit, .. } => {
+                emit(format, &commands::billing::invoices(&client, limit).await?)?
+            }
+            BillingCommands::Limit { command: None } => {
+                emit(format, &commands::billing::show_limit(&client).await?)?
+            }
+            BillingCommands::Limit {
+                command: Some(LimitCommands::Set { amount_cents, yes }),
+            } => emit(
+                format,
+                &commands::billing::change_limit(&client, Some(amount_cents), yes).await?,
+            )?,
+            BillingCommands::Limit {
+                command: Some(LimitCommands::Disable { yes }),
+            } => emit(
+                format,
+                &commands::billing::change_limit(&client, None, yes).await?,
+            )?,
+        },
 
         Commands::Context(sub) => match sub {
             ContextCommands::Show => emit(

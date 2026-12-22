@@ -369,7 +369,7 @@ pub struct ProjectDetail {
     pub redis_list: Vec<DatabaseInProject>,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
 pub struct ResourceMetrics {
     pub cpu_usage_percent: f64,
     pub memory_usage_bytes: i64,
@@ -378,7 +378,7 @@ pub struct ResourceMetrics {
     pub instance_count: i64,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
 pub struct MetricsPoint {
     pub timestamp: DateTime<Utc>,
     pub cpu_usage_percent: f64,
@@ -402,6 +402,85 @@ pub struct DatabaseDetail {
     pub external_hostname: Option<String>,
     pub cpu_usage_percent: Option<f64>,
     pub memory_usage_percent: Option<f64>,
+}
+
+// Billing
+
+/// `GET /billing/balance`. Amounts are euro cents.
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct Balance {
+    pub currency: String,
+    pub balance_cents: i64,
+    pub trial_credit_cents: i64,
+    pub trial_expires_at: Option<DateTime<Utc>>,
+    pub available_cents: i64,
+    /// How far below zero running services are kept alive.
+    pub credit_line_cents: i64,
+    pub daily_burn_cents: i64,
+    /// `None` while nothing paid is running.
+    pub estimated_days_left: Option<f64>,
+    pub services_stopped: bool,
+    pub can_start_paid_services: bool,
+}
+
+/// `GET /billing/spending-limit`, and what the `PUT` answers.
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct SpendingLimit {
+    pub spending_limit_cents: i64,
+    pub spending_limit_enabled: bool,
+    pub current_month_spend_cents: i64,
+    pub percentage_used: f64,
+    pub daily_burn_rate_cents: i64,
+    pub monthly_forecast_cents: i64,
+    pub services_stopped_by_limit: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct ResourceUsage {
+    pub resource_type: String,
+    pub resource_id: Uuid,
+    pub resource_name: String,
+    pub plan_name: String,
+    pub hours_used: f64,
+    pub cost_cents: i64,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct UsageGroup {
+    pub category: String,
+    pub services: Vec<ResourceUsage>,
+    pub total_cost_cents: i64,
+}
+
+/// `GET /billing/usage`: the current month.
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct Usage {
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub service_groups: Vec<UsageGroup>,
+    pub total_cost_cents: i64,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct Invoice {
+    pub month_key: String,
+    pub is_current: bool,
+    pub total_charges_cents: i64,
+    pub total_topups_cents: i64,
+    pub total_refunds_cents: i64,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct InvoiceList {
+    pub invoices: Vec<Invoice>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SpendingLimitUpdate {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending_limit_cents: Option<i64>,
+    pub spending_limit_enabled: bool,
 }
 
 #[cfg(test)]

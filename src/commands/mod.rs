@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod billing;
 pub mod context;
 pub mod database;
 pub mod deploy;
@@ -6,6 +7,7 @@ pub mod deployments;
 pub mod env;
 pub mod link;
 pub mod logs;
+pub mod metrics;
 pub mod project;
 pub mod service;
 pub mod shell;
