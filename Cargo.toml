@@ -1,8 +1,8 @@
 [package]
 name = "runsite"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
-description = "RunSite CLI — deploy and manage your services from the terminal"
+description = "Runsite CLI — deploy and manage your services from the terminal"
 license = "MIT"
 
 [[bin]]

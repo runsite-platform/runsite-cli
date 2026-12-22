@@ -1,5 +1,5 @@
 #!/bin/sh
-# RunSite CLI installer for Linux and macOS.
+# Runsite CLI installer for Linux and macOS.
 #
 # Usage:
 #   curl -fsSL https://runsite.app/install.sh | sh

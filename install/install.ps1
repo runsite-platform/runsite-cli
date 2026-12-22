@@ -1,4 +1,4 @@
-# RunSite CLI installer for Windows.
+# Runsite CLI installer for Windows.
 #
 # Usage:
 #   irm https://runsite.app/install.ps1 | iex
