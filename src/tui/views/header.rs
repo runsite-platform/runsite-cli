@@ -22,7 +22,7 @@ fn identity(app: &App, theme: &Theme) -> String {
 }
 
 pub fn render(frame: &mut Frame, area: Rect, app: &App, theme: &Theme) {
-    let title = Span::styled(format!("RunSite CLI v{VERSION}"), theme.accent());
+    let title = Span::styled(format!("Runsite CLI v{VERSION}"), theme.accent());
 
     if area.height < 3 {
         let line = Line::from(vec![

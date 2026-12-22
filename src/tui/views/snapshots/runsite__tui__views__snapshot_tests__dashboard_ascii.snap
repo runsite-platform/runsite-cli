@@ -2,7 +2,7 @@
 source: src/tui/views/snapshot_tests.rs
 expression: screen
 ---
-" [R]  RunSite CLI vxxxxx                                                                                                "
+" [R]  Runsite CLI vxxxxx                                                                                                "
 "      ada@example.com | profile: default                                                                                "
 "      https://api.runsite.app                                                                                           "
 "+ Projects --------------------++ Resources | landing -----------------------------------------------------------------+"

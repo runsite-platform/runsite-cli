@@ -3,7 +3,7 @@ use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 #[derive(Parser)]
 #[command(
     name = "runsite",
-    about = "RunSite CLI — deploy and manage your services",
+    about = "Runsite CLI — deploy and manage your services",
     version,
     propagate_version = true
 )]
@@ -33,7 +33,7 @@ pub enum Commands {
     /// Open the interactive terminal UI
     Ui,
 
-    /// Authenticate with RunSite
+    /// Authenticate with Runsite
     Login {
         /// Use an API key from the dashboard instead of email + password
         #[arg(long)]
