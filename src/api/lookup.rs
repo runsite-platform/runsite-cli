@@ -1,7 +1,7 @@
 //! Turn what the user typed (an ID or a name) into one resource, the same way
-//! for every kind: services, databases and projects.
+//! for every kind: services, databases, email services and projects.
 
-use super::{ApiClient, ManagedDatabase, Project, Service};
+use super::{ApiClient, EmailService, ManagedDatabase, Project, Service};
 use anyhow::Result;
 use std::fmt;
 use uuid::Uuid;
@@ -49,6 +49,22 @@ impl Named for ManagedDatabase {
     }
     fn project_id(&self) -> Option<Uuid> {
         self.project_id
+    }
+}
+
+impl Named for EmailService {
+    const KIND: &'static str = "email service";
+    const LIST_COMMAND: &'static str = "runsite email list";
+    const PROJECT_SCOPED: bool = false;
+
+    fn id(&self) -> Uuid {
+        self.id
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        None
     }
 }
 

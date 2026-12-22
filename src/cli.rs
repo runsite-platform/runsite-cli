@@ -147,6 +147,10 @@ pub enum Commands {
     #[command(subcommand)]
     Bucket(BucketCommands),
 
+    /// Manage email services: sending domains, statistics and connections
+    #[command(subcommand)]
+    Email(EmailCommands),
+
     /// List plans with monthly prices
     Plans {
         /// Service type
@@ -600,6 +604,49 @@ pub enum BucketKeyCommands {
         /// Skip the confirmation prompt
         #[arg(long)]
         yes: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum EmailCommands {
+    /// List every email service in the workspace
+    List,
+
+    /// Show an email service's mode, default sender and linked service
+    Status {
+        /// Email service name or ID
+        email_service: String,
+    },
+
+    /// List sending domains and the DNS records the unverified ones need
+    Domains {
+        /// Email service name or ID
+        email_service: String,
+    },
+
+    /// Check a sending domain's DNS records now
+    Verify {
+        /// Email service name or ID
+        email_service: String,
+
+        /// Domain name or ID
+        domain: String,
+    },
+
+    /// Show how many emails were sent, delivered, bounced and failed
+    Stats {
+        /// Email service name or ID
+        email_service: String,
+    },
+
+    /// Let a service send email: a sending key and the API URL as env vars
+    Connect {
+        /// Email service name or ID
+        email_service: String,
+
+        /// Service name or ID; it must be in a project
+        #[arg(long)]
+        service: Option<String>,
     },
 }
 

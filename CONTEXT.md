@@ -22,6 +22,10 @@ A named container of objects in S3-compatible storage. It belongs to the workspa
 An S3 key pair for one **Bucket** or for the whole workspace. Its secret is shown only when it is created.
 _Avoid_: API key, token
 
+**Email service**:
+A sender of transactional email with its own sending domains. It belongs to the workspace, not to a **Project**.
+_Avoid_: mailbox, email
+
 **Deployment**:
 One build-and-release attempt of a service.
 
@@ -49,7 +53,7 @@ A monthly cap on what the account may cost. Reaching it stops paid services.
 ### CLI input and output
 
 **Reference**:
-What the user types to name a service, database or project: its ID or its name.
+What the user types to name a service, database, email service or project: its ID or its name.
 _Avoid_: target, selector, identifier
 
 **Report**:

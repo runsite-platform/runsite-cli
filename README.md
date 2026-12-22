@@ -114,6 +114,7 @@ projects, services and databases, with metrics, deployments and logs for each on
 | **Databases** | `db list [--all]` · `db status <db>` · `db create <name> --plan <plan>` · `db start\|stop <db>` · `db connect <db> [--service <service>]` · `db delete <db>` |
 | **Buckets** | `bucket list` · `bucket status <name>` · `bucket create <name> [--public]` · `bucket update <name> --public\|--private` · `bucket connect <name> [--service <service>]` · `bucket delete <name>` |
 | **S3 keys** | `bucket keys list [bucket]` · `bucket keys create <bucket> [--read-only\|--allow-delete]` · `bucket keys delete <id>` |
+| **Email** | `email list` · `email status <name>` · `email domains <name>` · `email verify <name> <domain>` · `email stats <name>` · `email connect <name> [--service <service>]` |
 | **Disk files** | `disk ls [path]` · `disk download <remote> [local]` · `disk upload <local> <remote>` · `disk mkdir\|mv\|rm` — takes `--service`; `rm` needs an admin-scoped API key |
 | **Projects** | `project list` · `project use [name\|id]` · `project unset` |
 | **Billing** | `billing balance` · `billing usage` · `billing invoices [--download YYYY-MM]` · `billing limit [set <EUR>\|disable]` |
@@ -141,6 +142,10 @@ runsite bucket connect my-uploads --service api   # saves S3_* env vars on api
 runsite bucket keys create my-uploads > .env.s3   # the secret is shown only once
 runsite env set api --from-file .env.s3
 
+runsite email domains shop-mail               # DNS records the domain still needs
+runsite email verify shop-mail example.com    # checks them now
+runsite email connect shop-mail --service api # saves EMAIL_API_KEY and EMAIL_API_URL on api
+
 runsite metrics api --period 7d
 runsite billing balance                       # money left, cost per day, days left
 runsite billing usage                         # cost of each resource this month
@@ -158,7 +163,8 @@ they need an API key with the `admin` scope; `runsite login` creates a `write`
 key. Create an admin key in the dashboard and use `runsite login --token <key>`.
 `runsite billing invoices` and changing the spending limit need an admin key too,
 and so does deleting a bucket or an S3 key. The balance, the usage and the current limit can be read with any key that is not
-limited to one project.
+limited to one project. The `email` commands need such a key too; email services
+and their domains are added in the dashboard.
 
 ## Configuration
 

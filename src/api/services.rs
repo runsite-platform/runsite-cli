@@ -30,7 +30,8 @@ impl ApiClient {
     }
 
     /// Saves the target's credentials as env vars of the service. `target_type`
-    /// is the API's name: `database`, `redis` or `storage_bucket`.
+    /// is the API's name: `database`, `redis`, `storage_bucket` or
+    /// `email_service`.
     pub async fn connect_service(
         &self,
         service_id: Uuid,

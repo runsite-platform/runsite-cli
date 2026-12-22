@@ -3,6 +3,7 @@ mod buckets;
 mod databases;
 mod deployments;
 mod disk;
+mod email;
 mod env;
 mod login;
 mod lookup;

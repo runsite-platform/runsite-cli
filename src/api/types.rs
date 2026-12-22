@@ -565,6 +565,86 @@ pub struct StorageKeyCreated {
     pub region: String,
 }
 
+// Email
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct EmailService {
+    pub id: Uuid,
+    pub name: String,
+    pub is_active: bool,
+    /// Emails reach only verified recipients until a sending domain is verified.
+    pub sandbox_mode: bool,
+    #[serde(default)]
+    pub has_live_domain: bool,
+    #[serde(default)]
+    pub default_from: Option<String>,
+    /// The service whose custom domains may be used for sending.
+    #[serde(default)]
+    pub web_service_id: Option<Uuid>,
+    #[serde(default)]
+    pub web_service_name: Option<String>,
+    /// Created by Runsite for another resource, such as an auth pool.
+    #[serde(default)]
+    pub system_managed: bool,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EmailServiceList {
+    pub email_services: Vec<EmailService>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct EmailDnsRecord {
+    #[serde(rename = "type")]
+    pub record_type: String,
+    pub name: String,
+    pub value: String,
+    #[serde(default)]
+    pub purpose: Option<String>,
+    #[serde(default)]
+    pub optional: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct EmailDomain {
+    pub id: Uuid,
+    pub name: String,
+    /// `pending` or `verified`.
+    pub status: String,
+    /// On hold: not a verified custom domain of the linked service.
+    #[serde(default)]
+    pub suspended: bool,
+    #[serde(default)]
+    pub dns_records: Vec<EmailDnsRecord>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+impl EmailDomain {
+    pub fn is_verified(&self) -> bool {
+        self.status == "verified"
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EmailDomainList {
+    pub domains: Vec<EmailDomain>,
+}
+
+/// The rates are percentages, 0 to 100.
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
+pub struct EmailStats {
+    pub total_sent: i64,
+    pub total_delivered: i64,
+    pub total_bounced: i64,
+    pub total_failed: i64,
+    pub delivery_rate: f64,
+    pub bounce_rate: f64,
+    pub sent_today: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

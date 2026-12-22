@@ -15,8 +15,8 @@ use api::{DatabaseCommand, ServiceCommand, StorageKeyPermissions};
 use clap::Parser;
 use cli::{
     BillingCommands, BucketCommands, BucketKeyCommands, Cli, Commands, ContextCommands, DbCommands,
-    DeploymentCommands, DiskCommands, EnvCommands, LimitCommands, OutputFormat, ProjectCommands,
-    ServiceCommands,
+    DeploymentCommands, DiskCommands, EmailCommands, EnvCommands, LimitCommands, OutputFormat,
+    ProjectCommands, ServiceCommands,
 };
 use output::emit;
 use std::io;
@@ -366,6 +366,36 @@ async fn run(cli: Cli) -> Result<()> {
             BucketCommands::Keys(BucketKeyCommands::Delete { key_id, yes }) => emit(
                 format,
                 &commands::bucket::delete_key(&client, key_id, yes).await?,
+            )?,
+        },
+
+        Commands::Email(sub) => match sub {
+            EmailCommands::List => emit(format, &commands::email::list(&client).await?)?,
+            EmailCommands::Status { email_service } => emit(
+                format,
+                &commands::email::status(&client, &email_service).await?,
+            )?,
+            EmailCommands::Domains { email_service } => emit(
+                format,
+                &commands::email::domains(&client, &email_service).await?,
+            )?,
+            EmailCommands::Verify {
+                email_service,
+                domain,
+            } => emit(
+                format,
+                &commands::email::verify(&client, &email_service, &domain).await?,
+            )?,
+            EmailCommands::Stats { email_service } => emit(
+                format,
+                &commands::email::stats(&client, &email_service).await?,
+            )?,
+            EmailCommands::Connect {
+                email_service,
+                service,
+            } => emit(
+                format,
+                &commands::email::connect(&client, &email_service, service.as_deref()).await?,
             )?,
         },
 
