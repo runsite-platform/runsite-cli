@@ -107,10 +107,12 @@ projects, services and databases, with metrics, deployments and logs for each on
 | **Deploys** | `deploy [service] [--watch]` — trigger a deployment; `--watch` streams the build logs and exits non-zero unless it goes live |
 | **Deployments** | `deployments list [service] [--limit 10]` · `deployments rollback <id> [service]` |
 | **Logs** | `logs [service] [--tail 100] [--follow]` — recent container logs, then new ones with `--follow` |
+| **Metrics** | `metrics [service] [--period 1h]` — CPU, memory and instance count, with min/avg/max over the period |
 | **Status** | `status [--all]` — every service and database; exits non-zero if one failed |
 | **Folder link** | `link [service]` · `unlink` — commands run in a linked folder act on its service |
 | **Env vars** | `env list` · `env set KEY=VALUE ... [--from-file .env]` · `env delete KEY` |
 | **Projects** | `project list` · `project use [name\|id]` · `project unset` |
+| **Billing** | `billing balance` · `billing usage` · `billing invoices [--download YYYY-MM]` · `billing limit [set <EUR>\|disable]` |
 | **Context** | `context show` · `context set-url https://api.runsite.app` |
 | **Remote** | `shell [service]` · `run [service] -- <command>` — needs an admin-scoped API key |
 | **Shell** | `completions bash\|zsh\|fish` |
@@ -129,6 +131,12 @@ runsite link api            # once, in the repository
 runsite deploy --watch      # builds api, prints the build logs, fails if the deploy fails
 runsite env set --from-file .env
 runsite run -- python manage.py migrate
+
+runsite metrics api --period 7d
+runsite billing balance                       # money left, cost per day, days left
+runsite billing usage                         # cost of each resource this month
+runsite billing limit set 50                  # asks to confirm; --yes skips the prompt
+runsite billing invoices --download 2026-11   # saves runsite-statement-2026-11.pdf
 ```
 
 Every data command accepts `--output json` for scripting. The service argument is
@@ -139,6 +147,9 @@ resolves it automatically.
 `runsite shell` and `runsite run` open a process in the service's container, so
 they need an API key with the `admin` scope; `runsite login` creates a `write`
 key. Create an admin key in the dashboard and use `runsite login --token <key>`.
+`runsite billing invoices` and changing the spending limit need an admin key too;
+the balance, the usage and the current limit can be read with any key that is not
+limited to one project.
 
 ## Configuration
 

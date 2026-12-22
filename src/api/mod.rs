@@ -1,3 +1,4 @@
+mod billing;
 mod databases;
 mod deployments;
 mod env;
@@ -168,6 +169,22 @@ impl ApiClient {
             return Ok(());
         }
         self.handle_response::<Value>(response).await.map(drop)
+    }
+
+    async fn get_bytes(&self, path: &str) -> Result<Vec<u8>> {
+        let response = self
+            .authorized(Method::GET, path)?
+            .send()
+            .await
+            .map_err(|error| ApiError::network(&error))?;
+        if response.status().is_success() {
+            return Ok(response
+                .bytes()
+                .await
+                .map_err(|error| ApiError::network(&error))?
+                .to_vec());
+        }
+        self.handle_response(response).await
     }
 
     /// Confirm an API key is valid and return its owner.

@@ -29,6 +29,16 @@ What the API reports a **Service**, **Database** or **Deployment** is doing, spe
 What a **Status** means, the same for every resource: running, stopped, sleeping, busy, failed, blocked, deleting or unknown. The TUI's glyphs, the CLI's colours and which actions are allowed are all decided from the **Condition**, never from the raw **Status**.
 _Avoid_: state, phase, look
 
+**Balance**:
+The paid money of the API key's owner. Negative when the account is in debt.
+_Avoid_: credit, funds
+
+**Trial credit**:
+Free money kept apart from the **Balance**; it expires on a date.
+
+**Spending limit**:
+A monthly cap on what the account may cost. Reaching it stops paid services.
+
 ### CLI input and output
 
 **Reference**:

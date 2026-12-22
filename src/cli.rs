@@ -94,6 +94,16 @@ pub enum Commands {
         follow: bool,
     },
 
+    /// Show CPU, memory and instance count of a service, and their trend
+    Metrics {
+        /// Service name or ID
+        service: Option<String>,
+
+        /// Window for the trend: 90s, 30m, 1h, 7d (1 minute to 7 days)
+        #[arg(long, default_value = "1h", value_parser = crate::commands::metrics::parse_period)]
+        period: u32,
+    },
+
     /// Open an interactive shell in a running instance (needs an admin-scoped API key)
     Shell {
         /// Service name or ID
@@ -128,6 +138,10 @@ pub enum Commands {
         #[arg(value_enum)]
         service_type: PlanServiceType,
     },
+
+    /// Show balance, usage and invoices, and manage the spending limit
+    #[command(subcommand)]
+    Billing(BillingCommands),
 
     /// Show or update CLI context
     #[command(subcommand)]
@@ -426,6 +440,57 @@ pub enum ProjectCommands {
 
     /// Clear the current project context
     Unset,
+}
+
+#[derive(Subcommand)]
+pub enum BillingCommands {
+    /// Show the money left, the cost per day and how long it lasts
+    Balance,
+
+    /// Show what each resource has cost this month
+    Usage,
+
+    /// List monthly invoices, or download one as PDF (needs an admin API key)
+    Invoices {
+        /// Number of months to list (1-36)
+        #[arg(long, short, default_value = "12", value_parser = clap::value_parser!(u8).range(1..=36))]
+        limit: u8,
+
+        /// Download the statement of this month as PDF
+        #[arg(long, value_name = "YYYY-MM", conflicts_with = "limit", value_parser = crate::commands::billing::parse_month)]
+        download: Option<String>,
+
+        /// Where to save the PDF (default: runsite-statement-YYYY-MM.pdf)
+        #[arg(long, value_name = "PATH", requires = "download")]
+        file: Option<std::path::PathBuf>,
+    },
+
+    /// Show the monthly spending limit, or change it
+    Limit {
+        #[command(subcommand)]
+        command: Option<LimitCommands>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum LimitCommands {
+    /// Set the monthly limit in euros (needs an admin API key)
+    Set {
+        /// Amount in euros, such as 50 or 12.50
+        #[arg(value_name = "EUR", value_parser = crate::commands::billing::parse_euros)]
+        amount_cents: i64,
+
+        /// Skip the confirmation prompt
+        #[arg(long)]
+        yes: bool,
+    },
+
+    /// Turn the limit off (needs an admin API key)
+    Disable {
+        /// Skip the confirmation prompt
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
