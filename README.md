@@ -113,6 +113,7 @@ projects, services and databases, with metrics, deployments and logs for each on
 | **Env vars** | `env list` · `env set KEY=VALUE ... [--from-file .env]` · `env delete KEY` |
 | **Buckets** | `bucket list` · `bucket status <name>` · `bucket create <name> [--public]` · `bucket update <name> --public\|--private` · `bucket delete <name>` |
 | **S3 keys** | `bucket keys list [bucket]` · `bucket keys create <bucket> [--read-only\|--allow-delete]` · `bucket keys delete <id>` |
+| **Disk files** | `disk ls [path]` · `disk download <remote> [local]` · `disk upload <local> <remote>` · `disk mkdir\|mv\|rm` — takes `--service`; `rm` needs an admin-scoped API key |
 | **Projects** | `project list` · `project use [name\|id]` · `project unset` |
 | **Billing** | `billing balance` · `billing usage` · `billing invoices [--download YYYY-MM]` · `billing limit [set <EUR>\|disable]` |
 | **Context** | `context show` · `context set-url https://api.runsite.app` |

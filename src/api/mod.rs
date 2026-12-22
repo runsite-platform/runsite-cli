@@ -2,6 +2,7 @@ mod billing;
 mod buckets;
 mod databases;
 mod deployments;
+mod disk;
 mod env;
 mod login;
 mod lookup;
@@ -15,6 +16,7 @@ pub mod test_support;
 mod types;
 mod users;
 pub use databases::{DatabaseCommand, DatabaseEngine};
+pub use disk::{DiskDownload, DiskListing, DiskUpload};
 pub use login::Credentials;
 pub use lookup::ProjectScope;
 pub use services::ServiceCommand;
@@ -38,6 +40,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Clone)]
 pub struct ApiClient {
     http: Client,
+    /// For file transfers: no total timeout and no cookies.
+    transfer_http: Client,
     base_url: String,
     profile: ActiveProfile,
     /// The service `runsite link` tied the working folder to, if any.
@@ -57,8 +61,14 @@ impl ApiClient {
             .timeout(REQUEST_TIMEOUT)
             .build()
             .expect("failed to build HTTP client");
+        let transfer_http = Client::builder()
+            .user_agent(crate::USER_AGENT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .build()
+            .expect("failed to build HTTP client");
         Self {
             http,
+            transfer_http,
             base_url: profile.api_url().trim_end_matches('/').to_string(),
             profile,
             linked_service_id: None,
@@ -109,9 +119,17 @@ impl ApiClient {
 
     /// A request to `path` on the API, carrying the profile's token.
     fn authorized(&self, method: Method, path: &str) -> Result<RequestBuilder> {
+        self.authorized_on(&self.http, method, path)
+    }
+
+    /// Like `authorized`, for a request that may take longer than `REQUEST_TIMEOUT`.
+    fn authorized_transfer(&self, method: Method, path: &str) -> Result<RequestBuilder> {
+        self.authorized_on(&self.transfer_http, method, path)
+    }
+
+    fn authorized_on(&self, http: &Client, method: Method, path: &str) -> Result<RequestBuilder> {
         let token = self.auth_token().ok_or_else(ApiError::not_logged_in)?;
-        Ok(self
-            .http
+        Ok(http
             .request(method, format!("{}{}", self.base_url, path))
             .bearer_auth(token))
     }
@@ -168,17 +186,34 @@ impl ApiClient {
             .await
     }
 
-    /// A DELETE answers 204 with no body, so success is not parsed.
     async fn delete_req(&self, path: &str) -> Result<()> {
-        let response = self
-            .authorized(Method::DELETE, path)?
+        self.send_without_answer(self.authorized(Method::DELETE, path)?)
+            .await
+    }
+
+    async fn post_without_answer(&self, path: &str, body: &impl serde::Serialize) -> Result<()> {
+        self.send_without_answer(self.authorized(Method::POST, path)?.json(body))
+            .await
+    }
+
+    /// For requests answered with 204 and no body.
+    async fn send_without_answer(&self, request: RequestBuilder) -> Result<()> {
+        let response = request
             .send()
             .await
             .map_err(|error| ApiError::network(&error))?;
+        self.ensure_success(response).await.map(drop)
+    }
+
+    /// The response itself when it succeeded, otherwise the API's error.
+    async fn ensure_success(&self, response: Response) -> Result<Response> {
         if response.status().is_success() {
-            return Ok(());
+            return Ok(response);
         }
-        self.handle_response::<Value>(response).await.map(drop)
+        Err(self
+            .handle_response::<Value>(response)
+            .await
+            .expect_err("the response is an error"))
     }
 
     async fn get_bytes(&self, path: &str) -> Result<Vec<u8>> {
