@@ -1,6 +1,6 @@
 use crate::api::{
-    ApiClient, Bucket, BucketCreate, BucketUpdate, StorageKey, StorageKeyCreate, StorageKeyCreated,
-    StorageKeyPermissions,
+    ApiClient, Bucket, BucketCreate, BucketUpdate, Connection, StorageKey, StorageKeyCreate,
+    StorageKeyCreated, StorageKeyPermissions,
 };
 use crate::output::format::{format_time, or_placeholder};
 use crate::output::{write_table, Report};
@@ -148,6 +148,29 @@ impl Report for BucketDeleted {
     }
 }
 
+#[derive(Debug, Serialize)]
+#[serde(transparent)]
+pub struct BucketConnected {
+    pub connection: Connection,
+    #[serde(skip)]
+    pub bucket_name: String,
+}
+
+impl Report for BucketConnected {
+    /// The API names only the first variable it saved.
+    fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
+        writeln!(
+            out,
+            "Connected bucket {}. Its S3 settings are saved as env vars, starting with {}.",
+            self.bucket_name, self.connection.env_var_key
+        )?;
+        writeln!(
+            out,
+            "The key can read and write objects, not delete them. Deploy or restart the service to pick it up."
+        )
+    }
+}
+
 #[derive(Tabled)]
 struct KeyRow {
     #[tabled(rename = "NAME")]
@@ -282,6 +305,21 @@ pub async fn update(client: &ApiClient, name: &str, is_public: bool) -> Result<B
             .update_bucket(name, &BucketUpdate { is_public })
             .await?,
     ))
+}
+
+pub async fn connect(
+    client: &ApiClient,
+    name: &str,
+    service: Option<&str>,
+) -> Result<BucketConnected> {
+    let bucket = client.bucket(name).await?;
+    let service_id = client.resolve_service_id(service).await?;
+    Ok(BucketConnected {
+        connection: client
+            .connect_service(service_id, "storage_bucket", bucket.id)
+            .await?,
+        bucket_name: bucket.name,
+    })
 }
 
 pub async fn delete(
@@ -476,6 +514,29 @@ mod tests {
 
         assert!(render_text(&created).starts_with("Created private bucket avatars."));
         assert_eq!(render_text(&updated), "Bucket avatars is now public.\n");
+    }
+
+    #[tokio::test]
+    async fn connect_sends_the_bucket_id_and_names_the_saved_key() {
+        let server = MockServer::start().await;
+        serve(&server, BUCKET_ROUTE, bucket_json(false)).await;
+        expect_body(
+            &server,
+            "POST",
+            &format!("/api/v1/web-services/{SERVICE_ID}/connections"),
+            json!({"target_type": "storage_bucket", "target_id": BUCKET_ID}),
+            json!({
+                "id": KEY_ID, "target_type": "storage_bucket", "env_var_key": "S3_ACCESS_KEY_ID_2"
+            }),
+        )
+        .await;
+
+        let report = connect(&client_for(&server), "avatars", Some(SERVICE_ID))
+            .await
+            .unwrap();
+
+        assert!(render_text(&report).contains("starting with S3_ACCESS_KEY_ID_2."));
+        assert_eq!(render_json(&report)["target_type"], "storage_bucket");
     }
 
     #[tokio::test]

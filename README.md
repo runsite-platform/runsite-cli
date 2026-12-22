@@ -111,7 +111,8 @@ projects, services and databases, with metrics, deployments and logs for each on
 | **Status** | `status [--all]` — every service and database; exits non-zero if one failed |
 | **Folder link** | `link [service]` · `unlink` — commands run in a linked folder act on its service |
 | **Env vars** | `env list` · `env set KEY=VALUE ... [--from-file .env]` · `env delete KEY` |
-| **Buckets** | `bucket list` · `bucket status <name>` · `bucket create <name> [--public]` · `bucket update <name> --public\|--private` · `bucket delete <name>` |
+| **Databases** | `db list [--all]` · `db status <db>` · `db create <name> --plan <plan>` · `db start\|stop <db>` · `db connect <db> [--service <service>]` · `db delete <db>` |
+| **Buckets** | `bucket list` · `bucket status <name>` · `bucket create <name> [--public]` · `bucket update <name> --public\|--private` · `bucket connect <name> [--service <service>]` · `bucket delete <name>` |
 | **S3 keys** | `bucket keys list [bucket]` · `bucket keys create <bucket> [--read-only\|--allow-delete]` · `bucket keys delete <id>` |
 | **Disk files** | `disk ls [path]` · `disk download <remote> [local]` · `disk upload <local> <remote>` · `disk mkdir\|mv\|rm` — takes `--service`; `rm` needs an admin-scoped API key |
 | **Projects** | `project list` · `project use [name\|id]` · `project unset` |
@@ -136,6 +137,7 @@ runsite env set --from-file .env
 runsite run -- python manage.py migrate
 
 runsite bucket create my-uploads              # private unless --public is given
+runsite bucket connect my-uploads --service api   # saves S3_* env vars on api
 runsite bucket keys create my-uploads > .env.s3   # the secret is shown only once
 runsite env set api --from-file .env.s3
 

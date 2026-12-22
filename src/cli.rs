@@ -462,6 +462,11 @@ pub enum DbCommands {
         project: Option<String>,
     },
 
+    /// Show a database's status, plan, hostnames and current load
+    Status {
+        /// Database name or ID
+        database: String,
+    },
     /// Start a stopped database
     Start {
         /// Database name or ID
@@ -545,6 +550,15 @@ pub enum BucketCommands {
         yes: bool,
     },
 
+    /// Give a service access to a bucket: a new S3 key and the bucket's address as env vars
+    Connect {
+        /// Bucket name
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        name: String,
+        /// Service name or ID
+        #[arg(long)]
+        service: Option<String>,
+    },
     /// Manage S3 access keys
     #[command(subcommand)]
     Keys(BucketKeyCommands),

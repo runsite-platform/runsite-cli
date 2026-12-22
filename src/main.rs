@@ -295,6 +295,10 @@ async fn run(cli: Cli) -> Result<()> {
                 &commands::database::create(&client, &name, &plan, engine, project.as_deref())
                     .await?,
             )?,
+            DbCommands::Status { database } => emit(
+                format,
+                &commands::database::status(&client, &database).await?,
+            )?,
             DbCommands::Start { database } => emit(
                 format,
                 &commands::database::change_state(&client, &database, DatabaseCommand::Start)
@@ -331,6 +335,10 @@ async fn run(cli: Cli) -> Result<()> {
             BucketCommands::Delete { name, yes } => emit(
                 format,
                 &commands::bucket::delete(&client, &name, yes).await?,
+            )?,
+            BucketCommands::Connect { name, service } => emit(
+                format,
+                &commands::bucket::connect(&client, &name, service.as_deref()).await?,
             )?,
             BucketCommands::Keys(BucketKeyCommands::List { bucket }) => emit(
                 format,

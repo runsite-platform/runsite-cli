@@ -391,7 +391,7 @@ pub struct MetricsHistory {
 }
 
 /// `GET /databases/{id}`: CPU and memory are only reported for Postgres.
-#[derive(Debug, Deserialize, Clone, PartialEq)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
 pub struct DatabaseDetail {
     pub id: Uuid,
     pub kind: String,

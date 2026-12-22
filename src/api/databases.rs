@@ -1,7 +1,6 @@
 use super::{
-    ApiClient, Connection, ConnectionCreate, DatabaseCreate, DatabaseDetail, DatabaseRuntimeStatus,
-    DatabaseTarget, ManagedDatabase, ManagedDatabaseList, ProjectScope, ServicePlan,
-    ServicePlanList,
+    ApiClient, Connection, DatabaseCreate, DatabaseDetail, DatabaseRuntimeStatus, DatabaseTarget,
+    ManagedDatabase, ManagedDatabaseList, ProjectScope, ServicePlan, ServicePlanList,
 };
 use anyhow::{anyhow, Result};
 use uuid::Uuid;
@@ -102,15 +101,8 @@ impl ApiClient {
         } else {
             "database"
         };
-        let body = ConnectionCreate {
-            target_type: target_type.to_string(),
-            target_id: database.id,
-        };
-        self.post(
-            &format!("/api/v1/web-services/{}/connections", service_id),
-            &body,
-        )
-        .await
+        self.connect_service(service_id, target_type, database.id)
+            .await
     }
 
     /// `service_type` is the API's name: `web_service`, `postgresql` or `redis`.
