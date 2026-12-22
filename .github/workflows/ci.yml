@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push replaces the run it makes outdated.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Check (${{ matrix.os }})
@@ -12,7 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS runners are scarce, and a job that waits too long fails the run.
+        # Pull requests are checked on macOS, so pushes to main are not checked again.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 

@@ -18,6 +18,14 @@ cargo run -- --help
 
 Point the CLI at a different API with `runsite context set-url <url>` or a separate profile (`--profile dev`).
 
+Turn on the Git hooks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+They run `cargo fmt --check` and `cargo clippy` before a commit, and `cargo test` before a push.
+
 ## Before opening a pull request
 
 CI runs these on Linux, macOS and Windows. Run them locally first:
