@@ -1,5 +1,8 @@
 use super::ApiClient;
 use crate::config::{ActiveProfile, Profile};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 use uuid::Uuid;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -11,6 +14,16 @@ pub const DATABASE_ID: &str = "3f2a1b4c-0000-4000-8000-000000000004";
 
 pub fn uuid(text: &str) -> Uuid {
     Uuid::parse_str(text).unwrap()
+}
+
+/// A client of a server that is not a `MockServer`.
+pub fn client_at(uri: &str) -> ApiClient {
+    let profile = Profile {
+        api_url: uri.to_string(),
+        api_key: Some(TEST_KEY.to_string()),
+        ..Default::default()
+    };
+    ApiClient::new(ActiveProfile::in_memory("default", profile, None))
 }
 
 pub fn client_for(server: &MockServer) -> ApiClient {
@@ -66,4 +79,39 @@ pub async fn expect_request(
         .expect(1)
         .mount(server)
         .await;
+}
+
+/// Answers one connection per raw response and closes it, so a response can be
+/// cut short, which `MockServer` cannot do.
+pub struct ScriptedServer {
+    pub uri: String,
+    served: tokio::task::JoinHandle<Vec<String>>,
+}
+
+impl ScriptedServer {
+    pub async fn start(responses: Vec<&'static str>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let uri = format!("http://{}", listener.local_addr().unwrap());
+        let served = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for response in responses {
+                let (mut connection, _) = listener.accept().await.unwrap();
+                let mut request = vec![0; 8192];
+                let length = connection.read(&mut request).await.unwrap();
+                requests.push(String::from_utf8_lossy(&request[..length]).to_lowercase());
+                connection.write_all(response.as_bytes()).await.unwrap();
+                connection.shutdown().await.unwrap();
+            }
+            requests
+        });
+        Self { uri, served }
+    }
+
+    /// Every request head in lower case, once all responses have been used.
+    pub async fn requests(self) -> Vec<String> {
+        tokio::time::timeout(Duration::from_secs(5), self.served)
+            .await
+            .expect("not every scripted response was requested")
+            .unwrap()
+    }
 }

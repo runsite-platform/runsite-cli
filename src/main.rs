@@ -15,7 +15,8 @@ use api::{DatabaseCommand, ServiceCommand, StorageKeyPermissions};
 use clap::Parser;
 use cli::{
     BillingCommands, BucketCommands, BucketKeyCommands, Cli, Commands, ContextCommands, DbCommands,
-    DeploymentCommands, EnvCommands, LimitCommands, OutputFormat, ProjectCommands, ServiceCommands,
+    DeploymentCommands, DiskCommands, EnvCommands, LimitCommands, OutputFormat, ProjectCommands,
+    ServiceCommands,
 };
 use output::emit;
 use std::io;
@@ -294,6 +295,10 @@ async fn run(cli: Cli) -> Result<()> {
                 &commands::database::create(&client, &name, &plan, engine, project.as_deref())
                     .await?,
             )?,
+            DbCommands::Status { database } => emit(
+                format,
+                &commands::database::status(&client, &database).await?,
+            )?,
             DbCommands::Start { database } => emit(
                 format,
                 &commands::database::change_state(&client, &database, DatabaseCommand::Start)
@@ -331,6 +336,10 @@ async fn run(cli: Cli) -> Result<()> {
                 format,
                 &commands::bucket::delete(&client, &name, yes).await?,
             )?,
+            BucketCommands::Connect { name, service } => emit(
+                format,
+                &commands::bucket::connect(&client, &name, service.as_deref()).await?,
+            )?,
             BucketCommands::Keys(BucketKeyCommands::List { bucket }) => emit(
                 format,
                 &commands::bucket::list_keys(&client, bucket.as_deref()).await?,
@@ -359,6 +368,53 @@ async fn run(cli: Cli) -> Result<()> {
                 &commands::bucket::delete_key(&client, key_id, yes).await?,
             )?,
         },
+
+        Commands::Disk { service, command } => {
+            let service = service.as_deref();
+            let settings = commands::disk::TransferSettings::default();
+            match command {
+                DiskCommands::Ls { path } => emit(
+                    format,
+                    &commands::disk::list(&client, service, &path).await?,
+                )?,
+                DiskCommands::Download {
+                    remote,
+                    local,
+                    force,
+                } => emit(
+                    format,
+                    &commands::disk::download(
+                        &client,
+                        service,
+                        &remote,
+                        local.as_deref(),
+                        force,
+                        &settings,
+                    )
+                    .await?,
+                )?,
+                DiskCommands::Upload { local, remote } => emit(
+                    format,
+                    &commands::disk::upload(&client, service, &local, &remote, &settings).await?,
+                )?,
+                DiskCommands::Mkdir { path } => emit(
+                    format,
+                    &commands::disk::create_directory(&client, service, &path).await?,
+                )?,
+                DiskCommands::Mv { from, to } => emit(
+                    format,
+                    &commands::disk::move_file(&client, service, &from, &to).await?,
+                )?,
+                DiskCommands::Rm {
+                    path,
+                    recursive,
+                    yes,
+                } => emit(
+                    format,
+                    &commands::disk::delete(&client, service, &path, recursive, yes).await?,
+                )?,
+            }
+        }
 
         Commands::Plans { service_type } => emit(
             format,

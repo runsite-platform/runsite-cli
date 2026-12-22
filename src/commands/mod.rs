@@ -5,6 +5,7 @@ pub mod context;
 pub mod database;
 pub mod deploy;
 pub mod deployments;
+pub mod disk;
 pub mod env;
 pub mod link;
 pub mod logs;

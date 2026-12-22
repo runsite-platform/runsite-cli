@@ -1,6 +1,6 @@
 use crate::api::{
-    ApiClient, Connection, DatabaseCommand, DatabaseCreate, DatabaseEngine, DatabaseRuntimeStatus,
-    ManagedDatabase, ProjectScope, ServicePlan,
+    ApiClient, Connection, DatabaseCommand, DatabaseCreate, DatabaseDetail, DatabaseEngine,
+    DatabaseRuntimeStatus, ManagedDatabase, ProjectScope, ServicePlan,
 };
 use crate::cli::{DbEngine, PlanServiceType};
 use crate::output::format::{colorize_status, or_placeholder, PLACEHOLDER};
@@ -115,6 +115,41 @@ impl Report for Plans {
 
 #[derive(Debug, Serialize)]
 #[serde(transparent)]
+pub struct DatabaseReport(pub DatabaseDetail);
+
+impl Report for DatabaseReport {
+    fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
+        let database = &self.0;
+        writeln!(out, "Name:          {}", database.name)?;
+        writeln!(out, "Engine:        {}", database.kind)?;
+        writeln!(out, "Status:        {}", colorize_status(&database.status))?;
+        writeln!(
+            out,
+            "Plan:          {}",
+            or_placeholder(database.plan_name.as_deref())
+        )?;
+        writeln!(
+            out,
+            "Internal host: {}",
+            or_placeholder(database.internal_hostname.as_deref())
+        )?;
+        writeln!(
+            out,
+            "External host: {}",
+            or_placeholder(database.external_hostname.as_deref())
+        )?;
+        if let Some(cpu_percent) = database.cpu_usage_percent {
+            writeln!(out, "CPU:           {cpu_percent:.1}%")?;
+        }
+        if let Some(memory_percent) = database.memory_usage_percent {
+            writeln!(out, "Memory:        {memory_percent:.1}%")?;
+        }
+        writeln!(out, "ID:            {}", database.id)
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(transparent)]
 pub struct DatabaseCreated(pub ManagedDatabase);
 
 impl Report for DatabaseCreated {
@@ -201,6 +236,11 @@ pub async fn list(client: &ApiClient, all: bool) -> Result<Databases> {
         databases: client.databases(ProjectScope::selected(project_id)).await?,
         filtered_by_project: project_id.is_some(),
     })
+}
+
+pub async fn status(client: &ApiClient, database: &str) -> Result<DatabaseReport> {
+    let target = client.resolve_database(database).await?;
+    Ok(DatabaseReport(client.database(target.id).await?))
 }
 
 pub async fn plans(client: &ApiClient, service_type: PlanServiceType) -> Result<Plans> {
@@ -321,6 +361,56 @@ mod tests {
             })
         );
         assert_eq!(render_text(&report), "Deleted postgres main.\n");
+    }
+
+    fn detail_report(changes: serde_json::Value) -> DatabaseReport {
+        let mut detail = serde_json::json!({
+            "id": DATABASE_ID, "kind": "postgresql", "name": "main", "status": "running",
+            "plan_name": "Starter", "internal_hostname": "dpg-main",
+            "external_hostname": null, "cpu_usage_percent": 12.5, "memory_usage_percent": 41.26
+        });
+        for (key, value) in changes.as_object().unwrap() {
+            detail[key] = value.clone();
+        }
+        DatabaseReport(serde_json::from_value(detail).unwrap())
+    }
+
+    #[test]
+    fn status_shows_load_only_when_it_is_measured() {
+        let postgres = render_text(&detail_report(serde_json::json!({})));
+        assert!(postgres.contains("Internal host: dpg-main\n"));
+        assert!(postgres.contains(&format!("External host: {PLACEHOLDER}\n")));
+        assert!(postgres.contains("CPU:           12.5%\n"));
+        assert!(postgres.contains("Memory:        41.3%\n"));
+
+        let redis = render_text(&detail_report(serde_json::json!({
+            "kind": "valkey", "cpu_usage_percent": null, "memory_usage_percent": null
+        })));
+        assert!(!redis.contains("CPU:"));
+        assert!(!redis.contains("Memory:"));
+    }
+
+    #[tokio::test]
+    async fn status_looks_a_database_up_by_name() {
+        let server = MockServer::start().await;
+        serve(
+            &server,
+            "/api/v1/databases",
+            serde_json::json!({"databases": [database_in_project_json()], "total": 1}),
+        )
+        .await;
+        expect_request(
+            &server,
+            "GET",
+            &format!("/api/v1/databases/{DATABASE_ID}"),
+            200,
+            serde_json::to_value(detail_report(serde_json::json!({})).0).unwrap(),
+        )
+        .await;
+
+        let report = status(&client_for(&server), "main").await.unwrap();
+
+        assert_eq!(render_json(&report)["cpu_usage_percent"], 12.5);
     }
 
     const OTHER_PROJECT_ID: &str = "ca83c4a9-1517-4fe3-93aa-000000000009";

@@ -1,6 +1,6 @@
 use super::{
-    ApiClient, ContainerLogs, MetricsHistory, MetricsPoint, ProjectScope, ResourceMetrics, Service,
-    ServiceList, ServiceRuntimeStatus, WebServiceCreate,
+    ApiClient, Connection, ConnectionCreate, ContainerLogs, MetricsHistory, MetricsPoint,
+    ProjectScope, ResourceMetrics, Service, ServiceList, ServiceRuntimeStatus, WebServiceCreate,
 };
 use anyhow::Result;
 use uuid::Uuid;
@@ -27,6 +27,25 @@ impl ApiClient {
         let query: Vec<_> = scope.query().into_iter().collect();
         let list: ServiceList = self.get_with_query("/api/v1/web-services", &query).await?;
         Ok(list.web_services)
+    }
+
+    /// Saves the target's credentials as env vars of the service. `target_type`
+    /// is the API's name: `database`, `redis` or `storage_bucket`.
+    pub async fn connect_service(
+        &self,
+        service_id: Uuid,
+        target_type: &str,
+        target_id: Uuid,
+    ) -> Result<Connection> {
+        let body = ConnectionCreate {
+            target_type: target_type.to_string(),
+            target_id,
+        };
+        self.post(
+            &format!("/api/v1/web-services/{}/connections", service_id),
+            &body,
+        )
+        .await
     }
 
     pub async fn service(&self, service_id: Uuid) -> Result<Service> {

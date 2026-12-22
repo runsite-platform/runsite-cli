@@ -1,4 +1,5 @@
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
@@ -123,6 +124,16 @@ pub enum Commands {
     /// Manage environment variables
     #[command(subcommand)]
     Env(EnvCommands),
+
+    /// Manage files on a service's persistent disk; the service must be running
+    Disk {
+        /// Service name or ID; defaults to the linked service
+        #[arg(long, short, global = true)]
+        service: Option<String>,
+
+        #[command(subcommand)]
+        command: DiskCommands,
+    },
 
     /// Manage projects
     #[command(subcommand)]
@@ -361,6 +372,69 @@ pub enum PlanServiceType {
     Redis,
 }
 
+/// Disk paths start at the root of the disk, not of the container.
+#[derive(Subcommand)]
+pub enum DiskCommands {
+    /// List a directory
+    #[command(visible_alias = "list")]
+    Ls {
+        /// Directory on the disk
+        #[arg(default_value = "/")]
+        path: String,
+    },
+
+    /// Save a file from the disk to this computer
+    Download {
+        /// File on the disk
+        remote: String,
+
+        /// Where to save it; defaults to the file's name in the current folder
+        local: Option<PathBuf>,
+
+        /// Replace the local file if it exists
+        #[arg(long, short)]
+        force: bool,
+    },
+
+    /// Send a file from this computer to the disk, replacing an existing one
+    Upload {
+        /// File on this computer
+        local: PathBuf,
+
+        /// Path on the disk; end it with / to keep the file's name
+        remote: String,
+    },
+
+    /// Create a directory
+    Mkdir {
+        /// Directory to create; its parent must exist
+        path: String,
+    },
+
+    /// Move or rename a file or directory
+    Mv {
+        /// Current path on the disk
+        from: String,
+
+        /// New path on the disk; it must not exist
+        to: String,
+    },
+
+    /// Delete a file or directory (needs an admin-scoped API key)
+    Rm {
+        /// Path on the disk
+        path: String,
+
+        /// Delete a directory with everything in it
+        #[arg(long, short)]
+        recursive: bool,
+
+        /// Skip the confirmation prompt
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
 #[derive(Subcommand)]
 pub enum DbCommands {
     /// List Postgres and Redis databases in the current project
@@ -388,6 +462,11 @@ pub enum DbCommands {
         project: Option<String>,
     },
 
+    /// Show a database's status, plan, hostnames and current load
+    Status {
+        /// Database name or ID
+        database: String,
+    },
     /// Start a stopped database
     Start {
         /// Database name or ID
@@ -471,6 +550,15 @@ pub enum BucketCommands {
         yes: bool,
     },
 
+    /// Give a service access to a bucket: a new S3 key and the bucket's address as env vars
+    Connect {
+        /// Bucket name
+        #[arg(value_parser = crate::commands::bucket::parse_bucket_name)]
+        name: String,
+        /// Service name or ID
+        #[arg(long)]
+        service: Option<String>,
+    },
     /// Manage S3 access keys
     #[command(subcommand)]
     Keys(BucketKeyCommands),
