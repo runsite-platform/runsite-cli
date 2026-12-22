@@ -30,15 +30,18 @@ fn already_exists(target: &Path, hint: &str) -> anyhow::Error {
     anyhow!("{} already exists; {hint}", target.display())
 }
 
+/// The default is private to the user; the umask still applies to this one.
+#[cfg(unix)]
 fn temporary_file_in(folder: &Path) -> io::Result<NamedTempFile> {
-    let mut builder = tempfile::Builder::new();
-    // The default is private to the user; the umask still applies to this one.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        builder.permissions(std::fs::Permissions::from_mode(0o666));
-    }
-    builder.tempfile_in(folder)
+    use std::os::unix::fs::PermissionsExt;
+    tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o666))
+        .tempfile_in(folder)
+}
+
+#[cfg(not(unix))]
+fn temporary_file_in(folder: &Path) -> io::Result<NamedTempFile> {
+    NamedTempFile::new_in(folder)
 }
 
 impl NewFile {
