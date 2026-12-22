@@ -1,0 +1,23 @@
+#!/bin/sh
+# The test suite, the same as CI. Skip once with `git push --no-verify`.
+set -e
+
+has_new_commits=false
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+    case "$local_sha" in
+        *[!0]*) has_new_commits=true ;;
+    esac
+done
+if [ "$has_new_commits" = false ]; then
+    exit 0
+fi
+
+unset $(git rev-parse --local-env-vars)
+
+# Where systemd is available, a runaway test is killed before it eats all memory.
+if systemd-run --user --scope --quiet true 2>/dev/null; then
+    systemd-run --user --scope --quiet -p MemoryMax=6G -p MemorySwapMax=0 \
+        timeout 600 cargo test --quiet
+else
+    cargo test --quiet
+fi
