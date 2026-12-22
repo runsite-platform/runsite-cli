@@ -1,4 +1,5 @@
 mod billing;
+mod buckets;
 mod databases;
 mod deployments;
 mod env;
@@ -155,6 +156,15 @@ impl ApiClient {
         body: &impl serde::Serialize,
     ) -> Result<T> {
         self.send(self.authorized(Method::PUT, path)?.json(body))
+            .await
+    }
+
+    async fn patch<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &impl serde::Serialize,
+    ) -> Result<T> {
+        self.send(self.authorized(Method::PATCH, path)?.json(body))
             .await
     }
 

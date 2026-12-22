@@ -11,11 +11,11 @@ mod update;
 pub const USER_AGENT: &str = concat!("runsite-cli/", env!("CARGO_PKG_VERSION"));
 
 use anyhow::Result;
-use api::{DatabaseCommand, ServiceCommand};
+use api::{DatabaseCommand, ServiceCommand, StorageKeyPermissions};
 use clap::Parser;
 use cli::{
-    BillingCommands, Cli, Commands, ContextCommands, DbCommands, DeploymentCommands, EnvCommands,
-    LimitCommands, OutputFormat, ProjectCommands, ServiceCommands,
+    BillingCommands, BucketCommands, BucketKeyCommands, Cli, Commands, ContextCommands, DbCommands,
+    DeploymentCommands, EnvCommands, LimitCommands, OutputFormat, ProjectCommands, ServiceCommands,
 };
 use output::emit;
 use std::io;
@@ -311,6 +311,52 @@ async fn run(cli: Cli) -> Result<()> {
             DbCommands::Connect { database, service } => emit(
                 format,
                 &commands::database::connect(&client, &database, service.as_deref()).await?,
+            )?,
+        },
+
+        Commands::Bucket(sub) => match sub {
+            BucketCommands::List => emit(format, &commands::bucket::list(&client).await?)?,
+            BucketCommands::Status { name } => {
+                emit(format, &commands::bucket::status(&client, &name).await?)?
+            }
+            BucketCommands::Create { name, public } => emit(
+                format,
+                &commands::bucket::create(&client, &name, public).await?,
+            )?,
+            BucketCommands::Update { name, public, .. } => emit(
+                format,
+                &commands::bucket::update(&client, &name, public).await?,
+            )?,
+            BucketCommands::Delete { name, yes } => emit(
+                format,
+                &commands::bucket::delete(&client, &name, yes).await?,
+            )?,
+            BucketCommands::Keys(BucketKeyCommands::List { bucket }) => emit(
+                format,
+                &commands::bucket::list_keys(&client, bucket.as_deref()).await?,
+            )?,
+            BucketCommands::Keys(BucketKeyCommands::Create {
+                bucket,
+                name,
+                read_only,
+                allow_delete,
+            }) => emit(
+                format,
+                &commands::bucket::create_key(
+                    &client,
+                    &bucket,
+                    name,
+                    StorageKeyPermissions {
+                        read: true,
+                        write: !read_only,
+                        delete: allow_delete,
+                    },
+                )
+                .await?,
+            )?,
+            BucketCommands::Keys(BucketKeyCommands::Delete { key_id, yes }) => emit(
+                format,
+                &commands::bucket::delete_key(&client, key_id, yes).await?,
             )?,
         },
 

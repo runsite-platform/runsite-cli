@@ -15,6 +15,13 @@ A deployable application running inside a project.
 **Database**:
 A managed database instance (PostgreSQL, Redis/Valkey) inside a project.
 
+**Bucket**:
+A named container of objects in S3-compatible storage. It belongs to the workspace, not to a **Project**, and its name is unique across the platform.
+
+**Access key**:
+An S3 key pair for one **Bucket** or for the whole workspace. Its secret is shown only when it is created.
+_Avoid_: API key, token
+
 **Deployment**:
 One build-and-release attempt of a service.
 

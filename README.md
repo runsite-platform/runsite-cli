@@ -111,6 +111,8 @@ projects, services and databases, with metrics, deployments and logs for each on
 | **Status** | `status [--all]` — every service and database; exits non-zero if one failed |
 | **Folder link** | `link [service]` · `unlink` — commands run in a linked folder act on its service |
 | **Env vars** | `env list` · `env set KEY=VALUE ... [--from-file .env]` · `env delete KEY` |
+| **Buckets** | `bucket list` · `bucket status <name>` · `bucket create <name> [--public]` · `bucket update <name> --public\|--private` · `bucket delete <name>` |
+| **S3 keys** | `bucket keys list [bucket]` · `bucket keys create <bucket> [--read-only\|--allow-delete]` · `bucket keys delete <id>` |
 | **Projects** | `project list` · `project use [name\|id]` · `project unset` |
 | **Billing** | `billing balance` · `billing usage` · `billing invoices [--download YYYY-MM]` · `billing limit [set <EUR>\|disable]` |
 | **Context** | `context show` · `context set-url https://api.runsite.app` |
@@ -132,6 +134,10 @@ runsite deploy --watch      # builds api, prints the build logs, fails if the de
 runsite env set --from-file .env
 runsite run -- python manage.py migrate
 
+runsite bucket create my-uploads              # private unless --public is given
+runsite bucket keys create my-uploads > .env.s3   # the secret is shown only once
+runsite env set api --from-file .env.s3
+
 runsite metrics api --period 7d
 runsite billing balance                       # money left, cost per day, days left
 runsite billing usage                         # cost of each resource this month
@@ -147,8 +153,8 @@ resolves it automatically.
 `runsite shell` and `runsite run` open a process in the service's container, so
 they need an API key with the `admin` scope; `runsite login` creates a `write`
 key. Create an admin key in the dashboard and use `runsite login --token <key>`.
-`runsite billing invoices` and changing the spending limit need an admin key too;
-the balance, the usage and the current limit can be read with any key that is not
+`runsite billing invoices` and changing the spending limit need an admin key too,
+and so does deleting a bucket or an S3 key. The balance, the usage and the current limit can be read with any key that is not
 limited to one project.
 
 ## Configuration
